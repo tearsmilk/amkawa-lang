@@ -6,7 +6,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QDir, QObject, QSize, QSortFilterProxyModel, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
-    QDesktopServices, QIcon, QImageReader, QKeySequence, QMovie, QPalette, QPixmap, QShortcut, QTextDocument,
+    QColor, QDesktopServices, QIcon, QImageReader, QKeySequence, QMovie, QPainter, QPalette, QPixmap, QShortcut,
+    QTextDocument,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFileSystemModel, QFrame,
@@ -23,7 +24,7 @@ from .graph import GraphView
 from .mdrender import Renderer, href_path
 from .media_view import MediaViewer
 from .paths import Settings, default_vault, resource_path
-from .theme import DARK, LIGHT, stylesheet
+from .theme import DARK, LIGHT, ONYX, stylesheet, with_wallpaper
 from .tasks import TaskIndex
 from .vault import ATTACHMENTS, Vault
 
@@ -52,6 +53,62 @@ def section(text):
     label = QLabel(text.upper())
     label.setObjectName("Section")
     return label
+
+
+class Backdrop(QWidget):
+    """Фон главного окна: цвет темы или свои обои — картинка либо GIF (кадры перерисовываются, пока окно видно)."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("Main")
+        self.color = QColor(LIGHT["bg"])
+        self.pixmap = None
+        self.movie = None
+        self._scaled = None
+
+    def set_wallpaper(self, path, color):
+        self.color = QColor(color)
+        if self.movie:
+            self.movie.stop()
+            self.movie.deleteLater()
+        self.movie, self.pixmap, self._scaled = None, None, None
+        if path and Path(path).exists():
+            if str(path).lower().endswith(".gif"):
+                m = QMovie(str(path))
+                if m.isValid():
+                    m.setCacheMode(QMovie.CacheAll)
+                    m.frameChanged.connect(lambda _n: self.update())
+                    m.start()
+                    self.movie = m
+            else:
+                reader = QImageReader(str(path))
+                reader.setAutoTransform(True)
+                img = reader.read()
+                if not img.isNull():
+                    self.pixmap = QPixmap.fromImage(img)
+        self.update()
+
+    def pause(self, paused):
+        if self.movie:
+            self.movie.setPaused(paused)
+
+    def resizeEvent(self, e):
+        self._scaled = None
+        super().resizeEvent(e)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.fillRect(self.rect(), self.color)
+        src = self.movie.currentPixmap() if self.movie else self.pixmap
+        if src is not None and not src.isNull():
+            if self.movie or self._scaled is None:
+                scaled = src.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation if not self.movie else Qt.FastTransformation)
+                if not self.movie:
+                    self._scaled = scaled
+            else:
+                scaled = self._scaled
+            p.drawPixmap((self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2, scaled)
+        p.end()
 
 
 # ====================================================================== reader
@@ -758,7 +815,7 @@ class SettingsDialog(QDialog):
         lay.addWidget(section("Внешний вид"))
         row = QHBoxLayout()
         self.theme = QComboBox()
-        for key, label in (("system", "Системная"), ("light", "Светлая"), ("dark", "Тёмная")):
+        for key, label in (("system", "Системная"), ("light", "Светлая"), ("dark", "Тёмная"), ("onyx", "Onyx — чёрный металл")):
             self.theme.addItem(label, key)
         self.theme.setCurrentIndex(max(0, self.theme.findData(win.settings.get("theme", "system"))))
         self.theme.currentIndexChanged.connect(lambda: win.set_theme(self.theme.currentData()))
@@ -778,6 +835,23 @@ class SettingsDialog(QDialog):
             col.addWidget(w)
             row.addLayout(col)
         lay.addLayout(row)
+        wrow = QHBoxLayout()
+        wrow.addWidget(muted("Обои"))
+        self.wall_name = muted("")
+        wrow.addWidget(self.wall_name, 1)
+        wrow.addWidget(QPushButton("Выбрать картинку или GIF…", clicked=self._pick_wallpaper))
+        wrow.addWidget(QPushButton("Убрать", clicked=lambda: (win.set_wallpaper(None), self._wall_label())))
+        lay.addLayout(wrow)
+        orow = QHBoxLayout()
+        orow.addWidget(muted("Непрозрачность панелей поверх обоев"))
+        from PySide6.QtWidgets import QSlider
+        self.wall_opacity = QSlider(Qt.Horizontal)
+        self.wall_opacity.setRange(35, 100)
+        self.wall_opacity.setValue(int(win.settings.get("wallpaper_opacity", 0.78) * 100))
+        self.wall_opacity.sliderReleased.connect(lambda: win.set_wallpaper_opacity(self.wall_opacity.value() / 100))
+        orow.addWidget(self.wall_opacity, 1)
+        lay.addLayout(orow)
+        self._wall_label()
 
         # vault
         lay.addSpacing(8)
@@ -818,6 +892,17 @@ class SettingsDialog(QDialog):
         close.addWidget(QPushButton("Готово", clicked=self.accept))
         lay.addLayout(close)
         self.refresh_trash()
+
+    def _wall_label(self):
+        w = self.win.settings.get("wallpaper")
+        self.wall_name.setText(Path(w).name if w else "нет — цвет темы")
+
+    def _pick_wallpaper(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Обои", str(Path.home() / "Pictures"),
+                                              "Картинки и GIF (*.png *.jpg *.jpeg *.heic *.webp *.gif *.bmp *.tiff)")
+        if path:
+            self.win.set_wallpaper(path)
+            self._wall_label()
 
     def _mode_changed(self):
         self.win.settings["mode"] = self.mode.currentData()
@@ -922,8 +1007,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{APP_NAME} — {self.vault.root.name}")
         self.resize(1280, 820)
         self.setMinimumSize(980, 620)
-        central = QWidget()
-        central.setObjectName("Main")
+        central = Backdrop()
+        self.backdrop = central
         self.setCentralWidget(central)
         h = QHBoxLayout(central)
         h.setContentsMargins(0, 0, 0, 0)
@@ -993,7 +1078,8 @@ class MainWindow(QMainWindow):
         actions.addWidget(QPushButton("Сегодня", clicked=lambda: self.open_note(self.vault.daily_note())))
         lay.addLayout(actions)
 
-        for icon, text, fn in (("▦", "Календарь", self.open_calendar), ("☰", "Ссылки", self.open_links), ("▤", "Файлы", self.open_files),
+        for icon, text, fn in (("▦", "Календарь", self.open_calendar), ("❏", "Книги", self.open_books),
+                               ("☰", "Ссылки", self.open_links), ("▤", "Файлы", self.open_files),
                                ("◎", "Граф", self.open_graph), ("⌕", "Поиск", lambda: self.open_search(""))):
             b = QPushButton(f"{icon}   {text}")
             b.setObjectName("NavButton")
@@ -1136,6 +1222,8 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ theme
     def _is_dark(self):
         mode = self.settings.get("theme", "system")
+        if mode == "onyx":
+            return True
         if mode in ("dark", "light"):
             return mode == "dark"
         try:
@@ -1144,25 +1232,29 @@ class MainWindow(QMainWindow):
             return self.app.palette().color(QPalette.Window).lightness() < 128
 
     def apply_theme(self):
-        self.colors = DARK if self._is_dark() else LIGHT
+        self.colors = ONYX if self.settings.get("theme") == "onyx" else (DARK if self._is_dark() else LIGHT)
         close_icon = resource_path("assets", "close.svg").as_posix()
-        self.app.setStyleSheet(stylesheet(self.colors) + f"""
+        wallpaper = self.settings.get("wallpaper")
+        has_wall = bool(wallpaper) and Path(wallpaper).exists()
+        self.backdrop.set_wallpaper(wallpaper if has_wall else None, self.colors["bg"])
+        extra = with_wallpaper(self.colors, self.settings.get("wallpaper_opacity", 0.78)) if has_wall else ""
+        self.app.setStyleSheet(stylesheet(self.colors) + extra + f"""
 #DocTabs QTabBar::close-button {{ image: url("{close_icon}"); subcontrol-position: right; border-radius: 4px; }}
 #DocTabs QTabBar::close-button:hover {{ background: {self.colors['hover']}; }}
 """)
-        self.theme_btn.setText({"system": "◐ Системная", "light": "○ Светлая", "dark": "● Тёмная"}
+        self.theme_btn.setText({"system": "◐ Системная", "light": "○ Светлая", "dark": "● Тёмная", "onyx": "◆ Onyx"}
                                .get(self.settings.get("theme", "system")))
         for i in range(self.tabs.count()):
             tab = self.tabs.widget(i)
             if tab.kind == "note":
                 tab.apply_colors(self.colors)
-            elif tab.kind in ("graph", "calendar"):
+            elif tab.kind in ("graph", "calendar", "book"):
                 tab.refresh()
 
     def _cycle_theme(self):
-        order = ["system", "light", "dark"]
+        order = ["system", "light", "dark", "onyx"]
         cur = self.settings.get("theme", "system")
-        self.settings["theme"] = order[(order.index(cur) + 1) % 3 if cur in order else 0]
+        self.settings["theme"] = order[(order.index(cur) + 1) % len(order) if cur in order else 0]
         self.settings.save()
         self.apply_theme()
 
@@ -1252,6 +1344,44 @@ class MainWindow(QMainWindow):
 
     def open_links(self):
         self._singleton("links", lambda: LinksTab(self), "☰ Ссылки")
+
+    def open_books(self):
+        from .book_view import BooksTab
+        self._singleton("books", lambda: BooksTab(self), "❏ Книги")
+
+    def open_book(self, root):
+        from .book_view import BookTab
+        from .gitbook import Book
+        idx = self._find_tab("book", root)
+        if idx >= 0:
+            self.tabs.setCurrentIndex(idx)
+            return self.tabs.widget(idx)
+        tab = BookTab(self, root)
+        self._add_tab(tab, "❏ " + Book(root).title)
+        return tab
+
+    def set_wallpaper(self, path):
+        """Копирует картинку / GIF в папку настроек, чтобы обои не пропали вместе с исходным файлом."""
+        import shutil
+
+        from .paths import data_dir
+        if path:
+            folder = data_dir() / "wallpaper"
+            folder.mkdir(parents=True, exist_ok=True)
+            for old in folder.iterdir():
+                old.unlink()
+            target = folder / Path(path).name
+            shutil.copy2(path, target)
+            self.settings["wallpaper"] = str(target)
+        else:
+            self.settings["wallpaper"] = None
+        self.settings.save()
+        self.apply_theme()
+
+    def set_wallpaper_opacity(self, value):
+        self.settings["wallpaper_opacity"] = value
+        self.settings.save()
+        self.apply_theme()
 
     def open_files(self):
         self._singleton("files", lambda: FilesTab(self), "▤ Файлы")

@@ -18,6 +18,58 @@ DARK = dict(
     code_style="github-dark",
 )
 
+# Onyx — чёрный металл: графит, вороненая сталь, серебристые акценты с металлическим отливом.
+_STEEL = "qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #EEF0F4, stop:0.48 #B4B9C3, stop:0.52 #9EA4AF, stop:1 #6F747E)"
+_STEEL_HOVER = "qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #FFFFFF, stop:0.48 #CDD1D8, stop:0.52 #B7BCC5, stop:1 #858A94)"
+ONYX = dict(
+    bg="#0C0C0E", sidebar="#111114", card="#17171B", border="#2A2A31", text="#E9EAEE",
+    muted="#8B8D96", accent="#BFC4CD", accent_hover="#E2E5EA", accent_text="#0C0C0E",
+    selected="#24242A", hover="#1C1C21", groove="#33343B", input="#141417", ok="#8FC9A0",
+    warn="#D9A066", meter_bg="#1E1E23",
+    code_bg="#141417", code_inline="#C9CED8", tag_bg="#2A2B31", callout_bg="#141417", editor="#0F0F12",
+    code_style="github-dark",
+    extra=f"""
+#Sidebar {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #17171B, stop:0.6 #0F0F12, stop:1 #0B0B0D);
+    border-right: 1px solid #2E2F36; }}
+#RightPanel {{ background: qlineargradient(x1:1, y1:0, x2:0, y2:1, stop:0 #17171B, stop:1 #0E0E11); border-left: 1px solid #2E2F36; }}
+#Epsilon, #Spark {{ color: #D3D7DE; }}
+#Card {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #1B1B20, stop:1 #131317); border: 1px solid #2E2F36; }}
+QPushButton {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #1E1F24, stop:1 #141418); border: 1px solid #2F3037; }}
+QPushButton:hover {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2A2B31, stop:1 #1A1A1F); }}
+QPushButton#Accent, QPushButton#Primary, QPushButton#PlayButton {{ background: {_STEEL}; color: #0C0C0E; border: 1px solid #5B5F68; }}
+QPushButton#Accent:hover, QPushButton#Primary:hover, QPushButton#PlayButton:hover {{ background: {_STEEL_HOVER}; }}
+QPushButton#Link, QPushButton#NavButton {{ background: transparent; border: none; }}
+QPushButton#NavButton:checked, QPushButton#NavButton:hover {{ background: #1C1C21; }}
+QPushButton#Ghost {{ background: transparent; border: 1px dashed #33343B; }}
+QSlider::sub-page:horizontal, QProgressBar::chunk {{ background: {_STEEL}; }}
+QSlider::handle:horizontal {{ background: {_STEEL}; border: 1px solid #5B5F68; }}
+QCheckBox::indicator:checked {{ background: {_STEEL}; border: 1px solid #5B5F68; }}
+#DocTabs QTabBar::tab:selected {{ border-bottom: 2px solid #C9CED8; }}
+""",
+)
+
+THEMES = {"light": LIGHT, "dark": DARK, "onyx": ONYX}
+
+
+def with_wallpaper(c, opacity):
+    """Поверх обоев панели полупрозрачные: opacity — непрозрачность панелей 0…1."""
+    def rgba(hex_color, a):
+        h = hex_color.lstrip("#")
+        return f"rgba({int(h[0:2], 16)}, {int(h[2:4], 16)}, {int(h[4:6], 16)}, {int(a * 255)})"
+    a = max(0.3, min(1.0, opacity))
+    return f"""
+#Sidebar {{ background: {rgba(c['sidebar'], a)}; }}
+#RightPanel, #BookNav {{ background: {rgba(c['sidebar'], a)}; }}
+#BookToc {{ background: {rgba(c['bg'], a)}; }}
+#Editor, QPlainTextEdit#Editor {{ background: {rgba(c['editor'], a)}; }}
+#Reader, #BookReader {{ background: {rgba(c['bg'], a)}; }}
+QScrollArea, #MainInner {{ background: transparent; }}
+#DocTabs::pane {{ background: transparent; }}
+#DocTabs QTabBar {{ background: {rgba(c['bg'], min(1.0, a + 0.08))}; }}
+#Card {{ background: {rgba(c['card'], min(1.0, a + 0.05))}; }}
+"""
+
+
 SERIF = '"Georgia", "Tiempos Text", "Times New Roman", serif'
 
 
@@ -149,4 +201,14 @@ QPushButton#PlayButton {{ background: {c['accent']}; color: {c['accent_text']}; 
     padding: 0; font-size: 14px; font-weight: 600; }}
 QPushButton#PlayButton:hover {{ background: {c['accent_hover']}; }}
 QToolTip {{ background: {c['card']}; color: {c['text']}; border: 1px solid {c['border']}; padding: 4px; }}
-"""
+#BookNav {{ background: {c['sidebar']}; border-right: 1px solid {c['border']}; }}
+#BookToc {{ background: transparent; border-left: 1px solid {c['border']}; }}
+#BookReader {{ background: {c['bg']}; border: none; }}
+#Crumbs {{ color: {c['muted']}; font-size: 12px; }}
+QPushButton#PageNav {{ text-align: left; padding: 10px 14px; border-radius: 10px; }}
+QPushButton#PageNav:hover {{ border: 1px solid {c['accent']}; }}
+QTreeWidget {{ background: transparent; border: none; outline: none; }}
+QTreeWidget::item {{ padding: 5px 2px; border-radius: 6px; }}
+QTreeWidget::item:hover {{ background: {c['hover']}; }}
+QTreeWidget::item:selected {{ background: {c['selected']}; color: {c['text']}; }}
+""" + c.get("extra", "")

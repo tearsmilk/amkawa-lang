@@ -76,6 +76,18 @@ def selftest():
         clip, anim = clip.resolve(), anim.resolve()  # macOS temp dir: /var → /private/var
         assert "▶&nbsp;Смотреть" in html and "Видео · MP4" in html and anim.as_uri() in html, html
         assert "attach:" in html and "reveal:" in html and r.attachments[:2] == [clip, anim]
+        # книги (GitBook): оглавление, подстраницы, порядок, сайт
+        from epsilon import gitbook as gb
+        from epsilon.theme import ONYX, stylesheet, with_wallpaper
+        book = gb.create_book(v.root, "Гайд")
+        book.add_page("Установка")
+        book.add_page("Детали", "установка.md")
+        assert [p.path for p in book.pages()] == ["README.md", "установка.md", "установка/детали.md"]
+        book.move("установка.md", -1)
+        assert book.pages()[0].path == "установка.md" and gb.list_books(v.root)[0].title == "Гайд"
+        site = gb.export_site(book, Path(tmp) / "site", ONYX, lambda p: Renderer(ONYX, v.resolve, base_dir=p.parent).render(p.read_text("utf-8")))
+        assert (site / "index.html").exists() and (site / "установка" / "детали.html").exists()
+        assert "qlineargradient" in stylesheet(ONYX) and "rgba(" in with_wallpaper(ONYX, 0.8)
         if sys.platform == "darwin":  # the real macOS Trash (NSFileManager via ctypes)
             from epsilon.systrash import move_to_trash
 
