@@ -31,8 +31,8 @@ import java.util.Map;
  * Рисуется только пока раздел открыт; музыка играет независимо от меню.
  */
 final class MusicPage {
-    private static final int X0 = 10, W = OculusMenuScreen.DESIGN_W - X0 * 2, H = OculusMenuScreen.DESIGN_H, PAD = 14, Y0 = OculusMenuScreen.TOP_H;
-    private static final int CARD_W = 340, TOP = Y0 + 76;
+    private static final int X0 = 10, W = OculusMenuScreen.DESIGN_W - X0 * 2, H = OculusMenuScreen.DESIGN_H - OculusMenuScreen.DOCK_H, PAD = 14, Y0 = OculusMenuScreen.TOP_H - 6;
+    private static final int CARD_W = 300, TOP = Y0 + 58;
 
     private final OculusMenuScreen screen;
     private final MusicPlayer player = MusicPlayer.get();
@@ -170,7 +170,7 @@ final class MusicPage {
 
     // --- верх: поле ссылки и кнопка ---------------------------------------------------------------------
     private void topBar(GuiGraphics g, Theme t, float a) {
-        int fx = X0 + PAD, fy = Y0 + 12, fw = W - PAD * 2 - 132 - 128, fh = 34;
+        int fx = X0 + PAD, fy = Y0 + 6, fw = W - PAD * 2 - 132 - 128, fh = 34;
         Render2D.roundedRect(g, fx, fy, fw, fh, 14, ColorUtil.withAlpha(t.panel, 225));
         Render2D.roundedOutline(g, fx, fy, fw, fh, 14, focused ? ColorUtil.withAlpha(t.accent, 160) : t.border);
         Render2D.textCrisp(g, "♫", fx + 12, fy + 12, screen.TXT, t.accent, false);
@@ -237,7 +237,7 @@ final class MusicPage {
         Render2D.shadow(g, x, y, w, h, 24, Math.round(60 * a));
         Render2D.roundedRect(g, x, y, w, h, 24, ColorUtil.withAlpha(t.panel, Math.round(200 * a)));
         Render2D.roundedOutline(g, x, y, w, h, 24, ColorUtil.withAlpha(lighten(tint, 0.3f), Math.round(60 * a)));
-        int cs = w - 40, cx = x + 20, cy = y + 20;
+        int cs = Math.max(120, Math.min(w - 40, h - 200)), cx = x + (w - cs) / 2, cy = y + 16;
 
         // обложка со сменой (растворение + лёгкое увеличение)
         float mix = Anim.easeOut(coverMix.get());
@@ -484,7 +484,7 @@ final class MusicPage {
 
     // --- настройки ---------------------------------------------------------------------------------------
     private void settingsPopup(GuiGraphics g, Theme t, float s) {
-        int w = 320, h = 480, x = X0 + PAD + CARD_W - w + 10, y = H - PAD - h - 56 + Math.round((1 - s) * 14);
+        int w = 320, h = Math.min(430, H - Y0 - 12), x = X0 + PAD + CARD_W - w + 10, y = H - 8 - h + Math.round((1 - s) * 14);
         int a = Math.round(255 * s);
         // клик мимо — закрыть
         screen.hits.add(new OculusMenuScreen.Hit(X0, Y0 + 1, W, H - Y0 - 1, b -> showSettings = false, null, d -> {}, null));
@@ -527,7 +527,7 @@ final class MusicPage {
         Render2D.roundedRect(g, sx, sy, 30, 16, 8, ColorUtil.withAlpha(mixColor(t.panelAlt, t.accent, v), a));
         Render2D.circle(g, sx + 8 + Math.round(14 * v), sy + 8, 6, ColorUtil.withAlpha(mixColor(0xFFFFFFFF, t.onAccent() == 0xFFFFFFFF ? 0xFFFFFFFF : 0xFF1C1C1E, v), a));
         screen.hits.add(new OculusMenuScreen.Hit(x + 10, y, w - 20, 22, b -> { set.accept(!on); player.applySettings(); }, null, null, null));
-        return y + 25;
+        return y + 22;
     }
 
     private int slider(GuiGraphics g, Theme t, String label, int x, int y, int w, float value, java.util.function.Consumer<Float> set, int a) {
@@ -541,7 +541,7 @@ final class MusicPage {
         Render2D.textCrisp(g, pct, x + w - 16 - Render2D.width(pct) * screen.SMALL, y + 6, screen.SMALL, ColorUtil.withAlpha(t.textMuted, a), false);
         screen.hits.add(new OculusMenuScreen.Hit(sx - 6, y, sw + 12, 22, null,
                 p -> set.accept((float) Math.max(0, Math.min(1, (p[0] - sx) / sw))), null, () -> player.applySettings()));
-        return y + 25;
+        return y + 22;
     }
 
     private int cycle(GuiGraphics g, Theme t, String label, int x, int y, int w, String value, Runnable next, int a) {
@@ -552,7 +552,7 @@ final class MusicPage {
         Render2D.roundedRect(g, bx, y + 2, Math.round(vw), 18, 6, ColorUtil.withAlpha(t.panel, a));
         Render2D.textCrisp(g, shown, bx + 8, y + 7, screen.SMALL, ColorUtil.withAlpha(next == null ? t.textMuted : t.text, a), false);
         if (next != null) screen.hits.add(new OculusMenuScreen.Hit(bx, y, Math.round(vw), 22, b -> { next.run(); player.applySettings(); }, null, null, null));
-        return y + 25;
+        return y + 22;
     }
 
     // --- кнопки и значки ---------------------------------------------------------------------------------

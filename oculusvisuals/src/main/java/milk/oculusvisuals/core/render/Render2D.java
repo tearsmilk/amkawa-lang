@@ -22,7 +22,7 @@ public final class Render2D {
      * экране (2K, Retina) и при любом масштабе GUI, берём набор, чья плотность ближе всего к реальной: пиксели экрана
      * на единицу = масштаб матрицы × масштаб GUI. Иначе картинка букв ужимается/растягивается и мылится.
      */
-    private static final int[] DENSITY = {2, 3, 4, 5, 6, 8};
+    private static final int[] DENSITY = {1, 2, 3, 4, 5, 6, 8};
     private static final Style[] STYLES = new Style[DENSITY.length];
     static {
         for (int i = 0; i < DENSITY.length; i++)
@@ -34,7 +34,7 @@ public final class Render2D {
         return STYLES[DENSITY.length - 1];
     }
 
-    private static Component ui(String s) { return Component.literal(s).withStyle(STYLES[2]); }
+    private static Component ui(String s) { return Component.literal(s).withStyle(STYLES[3]); }
 
     private static void draw(GuiGraphics g, String s, int x, int y, int color, boolean shadow) {
         if (prettyFont) {
@@ -171,12 +171,23 @@ public final class Render2D {
     public static void textCrisp(GuiGraphics g, String s, float x, float y, float scale, int color, boolean shadow) {
         var pose = g.pose();
         float m = pose.m00();
-        float e = prettyFont ? scale * m : crispScale(scale * m);   // TTF гладкий при любом масштабе
         org.joml.Vector2f p = pose.transformPosition(new org.joml.Vector2f(x, y));
         pose.pushMatrix();
         pose.identity();
-        pose.translate(Math.round(p.x), Math.round(p.y));
-        pose.scale(e, e);
+        if (prettyFont) {
+            // буквы 1:1 с пикселями экрана: размер подгоняется к ближайшему набору шрифта, позиция — к целому пикселю
+            float gs = (float) Minecraft.getInstance().getWindow().getGuiScale();
+            float want = scale * m * gs;
+            int d = DENSITY[0];
+            for (int v : DENSITY) if (Math.abs(v - want) < Math.abs(d - want)) d = v;
+            float e = d / gs;
+            pose.translate(Math.round(p.x * gs) / gs, Math.round(p.y * gs) / gs);
+            pose.scale(e, e);
+        } else {
+            float e = crispScale(scale * m);
+            pose.translate(Math.round(p.x), Math.round(p.y));
+            pose.scale(e, e);
+        }
         draw(g, s, 0, 0, color, shadow);
         pose.popMatrix();
     }

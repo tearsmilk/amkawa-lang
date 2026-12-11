@@ -36,11 +36,11 @@ import java.util.function.IntConsumer;
  * и масштабируется под экран (не меньше 1.5× от классического размера).
  */
 public class OculusMenuScreen extends Screen {
-    public static final int DESIGN_W = 966, DESIGN_H = 699;
+    public static final int DESIGN_W = 940, DESIGN_H = 600;
     private static final int SIDEBAR_W = 200, LIST_W = 300, PAD = 14, RADIUS = 26, TILE = 22, GAP = 8;
     // Желаемые множители шрифта в дизайнерских единицах; в init() пересчитываются так, чтобы итоговый масштаб
     // на экране был «чистым» (кратным 0,5 и не меньше 1) — иначе текст размывается и становится нечитаемым.
-    private static final float TXT_D = 1.3f, SMALL_D = 1.1f, HEAD_D = 2.0f;
+    private static final float TXT_D = 1.15f, SMALL_D = 1.0f, HEAD_D = 1.6f;
     float TXT = TXT_D, SMALL = SMALL_D, HEAD = HEAD_D, LOGO = HEAD_D * 1.3f;
 
     record Hit(int x, int y, int w, int h, IntConsumer onClick, Consumer<double[]> onDrag, Consumer<Double> onScroll, Runnable onRelease) {
@@ -84,10 +84,8 @@ public class OculusMenuScreen extends Screen {
     protected void init() {
         ModuleRegistry.get(ThemeModule.class).onMenuOpen();
         open.to(1f);
-        float sx = (width - 16) / (float) DESIGN_W, sy = (height - 16) / (float) DESIGN_H;
-        float fit = Math.max(0.5f, Math.min(1f, Math.min(sx, sy)));
-        float half = (float) Math.floor(fit * 2f) / 2f;          // кратный 0,5 масштаб, если он не ужимает меню больше чем на 10 %
-        scale = half >= fit * 0.9f ? half : fit;
+        // компактное окно по центру: ~70 % ширины и ~80 % высоты экрана
+        scale = Math.max(0.3f, Math.min(width * 0.7f / DESIGN_W, height * 0.8f / DESIGN_H));
         TXT = crisp(TXT_D); SMALL = crisp(SMALL_D); HEAD = crisp(HEAD_D); LOGO = crisp(HEAD_D * 1.3f);
         ox = Math.round((width - DESIGN_W * scale) / 2f);
         oy = Math.round((height - DESIGN_H * scale) / 2f);
@@ -123,7 +121,7 @@ public class OculusMenuScreen extends Screen {
         mouseX = (mx - ox) / scale;
         mouseY = (my - oy) / scale;
 
-        float s = scale * (0.9f + 0.1f * Anim.easeOut(a));
+        float s = scale * (0.96f + 0.04f * Anim.easeOut(a));
         int cx = ox + Math.round(DESIGN_W * scale / 2f), cy = oy + Math.round(DESIGN_H * scale / 2f);
         g.pose().pushMatrix();
         g.pose().translate(cx, cy);
@@ -131,28 +129,26 @@ public class OculusMenuScreen extends Screen {
         g.pose().translate(-DESIGN_W / 2f, -DESIGN_H / 2f);
 
         int fade = Math.round(255 * Anim.easeOut(a));
-        Render2D.shadow(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, Math.min(fade, 90));
+        Render2D.shadow(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, Math.min(fade, 110));
         Render2D.roundedRect(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, withA(t.background, Math.min(fade, ColorUtil.alpha(t.background))));
-        glow(g, t, dt, fade);
         Render2D.roundedOutline(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, withA(t.border, fade));
 
-        drawTopBar(g, t);
+        drawHeader(g, t);
         switch (MenuState.page) {
-            case MODULES -> { drawGrid(g, t); drawSettingsPanel(g, t); }
+            case MODULES -> { if (MenuState.selected != null) drawModulePage(g, t); else drawGrid(g, t); }
             case FRIENDS -> drawFriends(g, t);
             case PROFILES -> drawProfiles(g, t);
             case MUSIC -> music.draw(g, t);
         }
+        drawDock(g, t);
         g.pose().popMatrix();
     }
 
     private static int withA(int c, int a) { return ColorUtil.withAlpha(c, Math.min(ColorUtil.alpha(c), a)); }
 
-    /** Высота верхней панели с вкладками. */
-    static final int TOP_H = 64;
-    private double glowTime;
+    /** Высота шапки (логотип + вкладки) и нижней панели разделов. */
+    static final int TOP_H = 84, DOCK_H = 54;
     private boolean searchOpen;
-    private final Anim panel = new Anim(0f, 12f);
     private final java.util.Map<String, Anim> hoverAnims = new java.util.HashMap<>();
 
     private float hoverAnim(String id, int x, int y, int w, int h) {
@@ -161,104 +157,96 @@ public class OculusMenuScreen extends Screen {
         return k.get();
     }
 
-    /** Мягкое свечение на фоне: два медленно плывущих пятна (слоями — без резких краёв). */
-    private void glow(GuiGraphics g, Theme t, float dt, int fade) {
-        glowTime += dt;
-        Render2D.scissor(g, 0, 0, DESIGN_W, DESIGN_H);
-        for (int b = 0; b < 2; b++) {
-            double ph = glowTime * (0.07 + b * 0.04) + b * 2.6;
-            int bx = (int) (DESIGN_W * (b == 0 ? 0.12 : 0.86) + Math.sin(ph) * 40), by = (int) (DESIGN_H * (b == 0 ? 0.78 : 0.3) + Math.cos(ph * 1.3) * 30);
-            for (int i = 6; i >= 1; i--) {
-                int r = 40 + i * 32;
-                Render2D.circle(g, bx, by, r, ColorUtil.withAlpha(t.accent, Math.round(fade / 255f * (t.light ? 5 : 6))));
+    // --- шапка: логотип, версия, вкладки через «/», поиск ---------------------------------------------
+    private void drawHeader(GuiGraphics g, Theme t) {
+        int lx = 24, ly = 26;
+        int[][] pts = {{0, 0}, {5, 0}, {8, -7}, {12, 7}, {15, 0}, {20, 0}};
+        for (int i = 0; i + 1 < pts.length; i++) line(g, lx + pts[i][0], ly + pts[i][1], lx + pts[i + 1][0], ly + pts[i + 1][1], t.text);
+        Render2D.textCrisp(g, OculusVisuals.NAME, lx + 30, 16, TXT * 1.15f, t.text, false);
+        Render2D.textCrisp(g, "Fabric 1.21.11  •  v" + OculusVisuals.version() + "  •  " + ConfigManager.profile(), lx + 30, 31, SMALL * 0.9f, t.textMuted, false);
+
+        // вкладки категорий (на странице модулей)
+        int ty = 58;
+        if (MenuState.page == MenuState.Page.MODULES) {
+            float tx = 24;
+            ModuleCategory[] cats = ModuleCategory.values();
+            for (int i = 0; i < cats.length; i++) {
+                ModuleCategory c = cats[i];
+                String label = c.title();
+                boolean sel = MenuState.category == c && search.text.isBlank();
+                int lw = Math.round(Render2D.width(label) * TXT);
+                float hv = hoverAnim("tab" + i, Math.round(tx) - 4, ty - 6, lw + 8, 22);
+                Render2D.textCrisp(g, label, tx, ty, TXT, sel ? t.text : ColorUtil.lerp(t.textMuted, t.text, hv * 0.7f), false);
+                final ModuleCategory cat = c;
+                hits.add(new Hit(Math.round(tx) - 4, ty - 6, lw + 8, 22, b -> {
+                    search.text = "";
+                    if (MenuState.category != cat) { MenuState.category = cat; MenuState.selected = null; listScroll.snap(0); }
+                }, null, null, null));
+                tx += lw + 8;
+                if (i + 1 < cats.length) {
+                    Render2D.textCrisp(g, "/", tx, ty, TXT, ColorUtil.withAlpha(t.textMuted, 110), false);
+                    tx += Render2D.width("/") * TXT + 8;
+                }
             }
+            // поиск
+            int fw = 190, fx = DESIGN_W - 24 - fw;
+            drawTextField(g, t, search, fx, ty - 9, fw, 26, "Поиск");
+        } else {
+            String title = switch (MenuState.page) {
+                case MUSIC -> "Музыка";
+                case FRIENDS -> "Друзья";
+                case PROFILES -> "Профили";
+                default -> "";
+            };
+            Render2D.textCrisp(g, title, 24, ty, TXT, t.text, false);
         }
-        Render2D.unscissor(g);
+        g.fill(24, TOP_H - 6, DESIGN_W - 24, TOP_H - 5, t.border);
     }
 
-    // --- верхняя панель: логотип, вкладки, значки ------------------------------------------------------
-    private void drawTopBar(GuiGraphics g, Theme t) {
-        // логотип — «пульс»
-        int lx = 26, ly = 33;
-        int[][] pts = {{0, 0}, {7, 0}, {11, -10}, {16, 10}, {20, 0}, {28, 0}};
-        for (int i = 0; i + 1 < pts.length; i++) line(g, lx + pts[i][0], ly + pts[i][1], lx + pts[i + 1][0], ly + pts[i + 1][1], t.accent);
-
-        float tx = lx + 46;
-        float fs = TXT * 1.15f;
-        for (int i = 0; i <= ModuleCategory.values().length; i++) {
-            boolean music = i == ModuleCategory.values().length;
-            ModuleCategory c = music ? null : ModuleCategory.values()[i];
-            String label = music ? "Музыка" : c.title();
-            boolean sel = music ? MenuState.page == MenuState.Page.MUSIC
-                    : MenuState.page == MenuState.Page.MODULES && MenuState.category == c && search.text.isBlank();
-            int lw = Math.round(Render2D.width(label) * fs);
-            float hv = hoverAnim("tab" + i, Math.round(tx) - 6, 18, lw + 12, 30);
-            int col = sel ? t.text : ColorUtil.lerp(t.textMuted, t.text, hv * 0.6f);
-            Render2D.textCrisp(g, label, tx, 26, fs, col, false);
-            if (sel) Render2D.roundedRect(g, Math.round(tx), 46, lw, 2, 1, t.text);
-            final ModuleCategory cat = c;
-            hits.add(new Hit(Math.round(tx) - 6, 18, lw + 12, 30, b -> {
-                if (music) { MenuState.page = MenuState.Page.MUSIC; return; }
-                MenuState.page = MenuState.Page.MODULES;
-                search.text = "";
-                if (MenuState.category != cat) { MenuState.category = cat; MenuState.selected = null; listScroll.snap(0); }
+    // --- нижняя панель разделов -----------------------------------------------------------------------
+    private void drawDock(GuiGraphics g, Theme t) {
+        String[][] items = {{"modules", "◈", "Модули"}, {"music", "♫", "Музыка"}, {"friends", "♥", "Друзья"}, {"profiles", "▤", "Профили"}, {"hud", "✎", "Редактор HUD"}};
+        int size = 34, gap = 10, total = items.length * size + (items.length - 1) * gap;
+        int x = (DESIGN_W - total) / 2, y = DESIGN_H - DOCK_H + (DOCK_H - size) / 2 - 2;
+        for (String[] it : items) {
+            boolean sel = switch (it[0]) {
+                case "modules" -> MenuState.page == MenuState.Page.MODULES;
+                case "music" -> MenuState.page == MenuState.Page.MUSIC;
+                case "friends" -> MenuState.page == MenuState.Page.FRIENDS;
+                case "profiles" -> MenuState.page == MenuState.Page.PROFILES;
+                default -> false;
+            };
+            float hv = hoverAnim("dock" + it[0], x, y, size, size);
+            int bg = sel ? t.accent : ColorUtil.withAlpha(t.text, Math.round(10 + 18 * hv));
+            Render2D.roundedRect(g, x, y, size, size, 11, bg);
+            int col = sel ? t.onAccent() : ColorUtil.lerp(t.textMuted, t.text, hv);
+            float fs = TXT * 1.2f;
+            Render2D.textCrisp(g, it[1], x + size / 2f - Render2D.width(it[1]) * fs / 2f, y + size / 2f - 4.5f * fs, fs, col, false);
+            if (hv > 0.3f) {
+                float tw = Render2D.width(it[2]) * SMALL;
+                Render2D.textCrisp(g, it[2], x + size / 2f - tw / 2f, y - 14, SMALL, ColorUtil.withAlpha(t.text, Math.round(255 * hv)), false);
+            }
+            final String id = it[0];
+            hits.add(new Hit(x, y, size, size, b -> {
+                switch (id) {
+                    case "modules" -> MenuState.page = MenuState.Page.MODULES;
+                    case "music" -> MenuState.page = MenuState.Page.MUSIC;
+                    case "friends" -> MenuState.page = MenuState.Page.FRIENDS;
+                    case "profiles" -> MenuState.page = MenuState.Page.PROFILES;
+                    default -> minecraft.setScreen(new HudEditorScreen(this));
+                }
             }, null, null, null));
-            tx += lw + 14;
-            if (i < ModuleCategory.values().length) {
-                Render2D.rect(g, Math.round(tx), 28, 1, 12, ColorUtil.withAlpha(t.textMuted, 70));
-                tx += 15;
-            }
+            x += size + gap;
         }
-
-        // справа: поиск, HUD-редактор, друзья, профили, аватар
-        int rx = DESIGN_W - 26;
-        String initial = minecraft.player != null ? minecraft.player.getGameProfile().name().substring(0, 1).toUpperCase(Locale.ROOT) : "O";
-        Render2D.circle(g, rx - 18, 33, 18, t.panel);
-        Render2D.roundedOutline(g, rx - 36, 15, 36, 36, 18, t.border);
-        Render2D.textCrisp(g, initial, rx - 18 - Render2D.width(initial) * TXT * 1.2f / 2f, 27, TXT * 1.2f, t.text, false);
-        Render2D.circle(g, rx - 5, 46, 5, t.background);
-        Render2D.circle(g, rx - 5, 46, 3, 0xFF34C759);
-        rx -= 36 + 18;
-        Render2D.rect(g, rx, 26, 1, 14, ColorUtil.withAlpha(t.textMuted, 70));
-        rx -= 14;
-        rx = topIcon(g, t, "profiles", rx, "▤", MenuState.page == MenuState.Page.PROFILES, () -> MenuState.page = MenuState.Page.PROFILES);
-        rx = topIcon(g, t, "friends", rx, "♥", MenuState.page == MenuState.Page.FRIENDS, () -> MenuState.page = MenuState.Page.FRIENDS);
-        rx = topIcon(g, t, "hud", rx, "✎", false, () -> minecraft.setScreen(new HudEditorScreen(this)));
-        // поиск: значок-лупа, по клику — поле
-        int sx = rx - 30;
-        float hs = hoverAnim("search", sx, 18, 30, 30);
-        int sc = searchOpen ? t.text : ColorUtil.lerp(t.textMuted, t.text, hs);
-        Render2D.ring(g, sx + 13, 31, 6, 1.6f, 1f, sc);
-        line(g, sx + 17, 35, sx + 22, 40, sc);
-        hits.add(new Hit(sx, 18, 30, 30, b -> {
-            searchOpen = !searchOpen;
-            if (searchOpen) { MenuState.page = MenuState.Page.MODULES; focused = search; } else { search.text = ""; focused = null; }
-        }, null, null, null));
-        if (searchOpen) {
-            int fw = 230;
-            drawTextField(g, t, search, sx - fw - 6, 17, fw, 32, "Поиск модулей…");
-        }
-        g.fill(24, TOP_H, DESIGN_W - 24, TOP_H + 1, t.border);
     }
 
-    private int topIcon(GuiGraphics g, Theme t, String id, int rightX, String glyph, boolean active, Runnable action) {
-        int x = rightX - 30;
-        float hv = hoverAnim("ic" + id, x, 18, 30, 30);
-        if (active || hv > 0.02f) Render2D.roundedRect(g, x, 18, 30, 30, 10, ColorUtil.withAlpha(t.text, Math.round(active ? 26 : 18 * hv)));
-        int col = active ? t.text : ColorUtil.lerp(t.textMuted, t.text, hv);
-        float fs = TXT * 1.15f;
-        Render2D.textCrisp(g, glyph, x + 15 - Render2D.width(glyph) * fs / 2f, 27, fs, col, false);
-        hits.add(new Hit(x, 18, 30, 30, b -> action.run(), null, null, null));
-        return x - 6;
-    }
-
-    /** Линия толщиной ~2 единицы (по точкам). */
+    /** Линия толщиной ~1,5 единицы (по точкам). */
     private static void line(GuiGraphics g, int x1, int y1, int x2, int y2, int color) {
         int steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) * 2;
         for (int i = 0; i <= steps; i++) {
             float k = steps == 0 ? 0 : i / (float) steps;
-            int x = Math.round(x1 + (x2 - x1) * k), y = Math.round(y1 + (y2 - y1) * k);
-            g.fill(x - 1, y - 1, x + 1, y + 1, color);
+            float x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k;
+            g.fill(Math.round(x - 0.75f), Math.round(y - 0.75f), Math.round(x + 0.75f), Math.round(y + 0.75f), color);
         }
     }
 
@@ -271,79 +259,69 @@ public class OculusMenuScreen extends Screen {
         return out;
     }
 
-    // --- сетка модулей: две колонки карточек ------------------------------------------------------------
+    // --- модули: две колонки строк -----------------------------------------------------------------------
     private void drawGrid(GuiGraphics g, Theme t) {
         List<Module> mods = visibleModules();
-        int x0 = 24, top = TOP_H + 20, bottom = DESIGN_H - 14, w = DESIGN_W - 48, gap = 18, rowGap = 14, cardH = 58;
+        int x0 = 24, top = TOP_H + 4, bottom = DESIGN_H - DOCK_H - 4, w = DESIGN_W - 48 - 10, gap = 14, rowGap = 8, rowH = 38;
         int colW = (w - gap) / 2;
         int rows = (mods.size() + 1) / 2;
-        listMax = Math.max(0, rows * (cardH + rowGap) - (bottom - top));
+        listMax = Math.max(0, rows * (rowH + rowGap) - (bottom - top));
         float sc = listScroll.get();
-        Render2D.scissor(g, 0, top - 4, DESIGN_W, bottom - top + 4);
+        Render2D.scissor(g, 0, top, DESIGN_W, bottom - top);
         if (mods.isEmpty()) {
             String e = "Ничего не найдено";
             Render2D.textCrisp(g, e, DESIGN_W / 2f - Render2D.width(e) * TXT / 2f, top + 60, TXT, t.textMuted, false);
         }
+        boolean inView = mouseY >= top && mouseY < bottom;
         for (int i = 0; i < mods.size(); i++) {
             Module m = mods.get(i);
-            int x = x0 + (i % 2) * (colW + gap), y = top + (i / 2) * (cardH + rowGap) - Math.round(sc);
-            if (y + cardH < top - 4 || y > bottom) continue;
-            boolean inView = mouseY >= top && mouseY < bottom;
+            int x = x0 + (i % 2) * (colW + gap), y = top + (i / 2) * (rowH + rowGap) - Math.round(sc);
+            if (y + rowH < top || y > bottom) continue;
             boolean on = m.isEnabled();
-            float hv = inView ? hoverAnim("card" + m.id(), x, y, colW, cardH) : 0;
+            float hv = inView ? hoverAnim("row" + m.id(), x, y, colW, rowH) : 0;
             float en = animate(m, on ? 1f : 0f);
-            int bg = ColorUtil.lerp(withA(t.panel, t.light ? 200 : 120), t.panel, Math.max(en, hv * 0.6f));
-            Render2D.roundedRect(g, x, y, colW, cardH, 14, bg);
-            Render2D.roundedOutline(g, x, y, colW, cardH, 14, ColorUtil.lerp(t.border, ColorUtil.withAlpha(t.text, 46), Math.max(en * 0.8f, hv)));
-            float fs = TXT * 1.2f;
-            int nameCol = ColorUtil.lerp(ColorUtil.withAlpha(t.textMuted, 200), t.text, Math.max(en, hv * 0.7f));
-            Render2D.textCrisp(g, Render2D.trim(m.displayName(), (int) ((colW - 160) / fs)), x + 22, y + cardH / 2f - 5 * fs, fs, nameCol, false);
+            int bg = ColorUtil.lerp(ColorUtil.withAlpha(t.text, Math.round(6 + 8 * hv)), ColorUtil.withAlpha(t.accent, Math.round(26 + 10 * hv)), en);
+            Render2D.roundedRect(g, x, y, colW, rowH, 9, bg);
+            int nameCol = ColorUtil.lerp(t.textMuted, t.text, Math.max(en, hv * 0.8f));
+            String name = Render2D.trim(m.displayName(), (int) ((colW - 90) / TXT));
+            Render2D.textCrisp(g, name, x + 14, y + rowH / 2f - 4.5f * TXT, TXT, nameCol, false);
             if (m.bind.isBound()) {
                 String k = m.bind.display();
-                float kw = Render2D.width(k) * SMALL + 12;
-                float kx = x + 22 + Render2D.width(Render2D.trim(m.displayName(), (int) ((colW - 160) / fs))) * fs + 10;
-                Render2D.roundedRect(g, Math.round(kx), y + cardH / 2 - 9, Math.round(kw), 18, 6, ColorUtil.withAlpha(t.text, 14));
-                Render2D.textCrisp(g, k, kx + 6, y + cardH / 2f - 4.5f * SMALL, SMALL, t.textMuted, false);
+                float kx = x + 14 + Render2D.width(name) * TXT + 8;
+                Render2D.textCrisp(g, "[" + k + "]", kx, y + rowH / 2f - 4.5f * SMALL, SMALL, ColorUtil.withAlpha(t.textMuted, 170), false);
             }
-            // «•••» — настройки
-            int dx = x + colW - 118;
-            float hd = inView ? hoverAnim("dots" + m.id(), dx, y + 14, 34, cardH - 28) : 0;
-            int dc = ColorUtil.lerp(ColorUtil.withAlpha(t.textMuted, 170), t.text, Math.max(hd, MenuState.selected == m ? 1 : 0));
-            for (int d = 0; d < 3; d++) Render2D.circle(g, dx + 9 + d * 8, y + cardH / 2, 2, dc);
+            drawSwitch(g, t, x + colW - 50, y + rowH / 2 - 9, on, m);
             final Module mod = m;
-            hits.add(new Hit(dx, y + 8, 34, cardH - 16, b -> { MenuState.selected = mod; settingsScroll.snap(0); }, null, null, null));
-            drawSwitch(g, t, x + colW - 70, y + cardH / 2 - 11, on, m);
-            hits.add(new Hit(x + colW - 76, y, 76, cardH, b -> mod.toggle(), null, null, null));
-            hits.add(new Hit(x, y, colW - 120, cardH, b -> {
-                if (b == GLFW.GLFW_MOUSE_BUTTON_RIGHT) { MenuState.selected = mod; settingsScroll.snap(0); } else mod.toggle();
+            hits.add(new Hit(x + colW - 58, y, 58, rowH, b -> mod.toggle(), null, null, null));
+            hits.add(new Hit(x, y, colW - 58, rowH, b -> {
+                if (b == GLFW.GLFW_MOUSE_BUTTON_RIGHT) mod.toggle();
+                else { MenuState.selected = mod; settingsScroll.snap(0); }
             }, null, null, null));
         }
         Render2D.unscissor(g);
-        hits.add(new Hit(0, top, DESIGN_W, bottom - top, null, null, d -> listScroll.to(clamp(listScroll.target() - d.floatValue() * 46, 0, listMax)), null));
+        scrollbar(g, t, DESIGN_W - 24 - 4, top, bottom - top, sc, listMax);
+        hits.add(new Hit(0, top, DESIGN_W, bottom - top, null, null, d -> listScroll.to(clamp(listScroll.target() - d.floatValue() * 40, 0, listMax)), null));
     }
 
-    /** Настройки модуля — выезжающая справа панель поверх сетки. */
-    private void drawSettingsPanel(GuiGraphics g, Theme t) {
-        panel.to(MenuState.selected != null ? 1f : 0f);
-        float p = Anim.easeOut(panel.get());
-        if (p < 0.01f) { if (MenuState.selected == null) panelModule = null; return; }
-        if (MenuState.selected != null) panelModule = MenuState.selected;
-        int pw = 420, px = DESIGN_W - pw - 16 + Math.round((1 - p) * 60), py = TOP_H + 12, ph = DESIGN_H - py - 16;
-        Render2D.roundedRect(g, 0, TOP_H + 1, DESIGN_W, DESIGN_H - TOP_H - 1, RADIUS, ColorUtil.withAlpha(0xFF000000, Math.round(90 * p)));
-        hits.add(new Hit(0, TOP_H + 1, DESIGN_W, DESIGN_H - TOP_H - 1, b -> MenuState.selected = null, null, d -> {}, null));
-        Render2D.shadow(g, px, py, pw, ph, 20, Math.round(110 * p));
-        Render2D.roundedRect(g, px, py, pw, ph, 20, ColorUtil.withAlpha(t.panelAlt | 0xFF000000, Math.round(250 * p)));
-        Render2D.roundedOutline(g, px, py, pw, ph, 20, ColorUtil.withAlpha(t.border, Math.round(ColorUtil.alpha(t.border) * p)));
-        hits.add(new Hit(px, py, pw, ph, b -> {}, null, d -> {}, null));
-        if (panelModule != null) drawSettings(g, t, panelModule, px + 4, pw - 8, py + 14, py + ph - 10);
-        int cxb = px + pw - 40;
-        float hc = hoverAnim("close", cxb, py + 14, 26, 26);
-        Render2D.roundedRect(g, cxb, py + 14, 26, 26, 13, ColorUtil.withAlpha(t.text, Math.round(14 + 20 * hc)));
-        Render2D.textCrisp(g, "✕", cxb + 13 - Render2D.width("✕") * SMALL / 2f, py + 22, SMALL, t.text, false);
-        hits.add(new Hit(cxb, py + 14, 26, 26, b -> MenuState.selected = null, null, null, null));
+    private void scrollbar(GuiGraphics g, Theme t, int x, int top, int h, float scroll, float max) {
+        if (max <= 0) return;
+        float view = h / (h + max);
+        int bh = Math.max(24, Math.round(h * view));
+        int by = top + Math.round((h - bh) * (scroll / max));
+        Render2D.roundedRect(g, x, top, 3, h, 1, ColorUtil.withAlpha(t.text, 12));
+        Render2D.roundedRect(g, x, by, 3, bh, 1, ColorUtil.withAlpha(t.text, 120));
     }
 
-    private Module panelModule;
+    /** Настройки модуля — на месте списка, с кнопкой «назад». */
+    private void drawModulePage(GuiGraphics g, Theme t) {
+        Module m = MenuState.selected;
+        int top = TOP_H + 2, bottom = DESIGN_H - DOCK_H - 4;
+        float hb = hoverAnim("back", 24, top, 90, 24);
+        Render2D.textCrisp(g, "‹  Назад", 24, top + 6, TXT, ColorUtil.lerp(t.textMuted, t.text, hb), false);
+        hits.add(new Hit(20, top, 90, 24, b -> MenuState.selected = null, null, null, null));
+        drawSettings(g, t, m, 10, DESIGN_W - 20, top + 28, bottom);
+    }
+
 
     private void drawSwitch(GuiGraphics g, Theme t, int x, int y, boolean on) { drawSwitch(g, t, x, y, on, null); }
 
