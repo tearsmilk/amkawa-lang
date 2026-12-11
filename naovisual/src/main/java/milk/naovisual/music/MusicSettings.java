@@ -37,6 +37,16 @@ public final class MusicSettings {
     public String apiUrl = "";
     public String customHost = "";
     public String deviceId = UUID.randomUUID().toString();
+    /** Ключ Jamendo (бесплатно на devportal.jamendo.com) — второй открытый источник полных треков. */
+    public String jamendoClientId = "";
+    /** Свои ключи Spotify API (developer.spotify.com) — только чтобы читать списки треков плейлистов. */
+    public String spotifyClientId = "";
+    public String spotifyClientSecret = "";
+    /** Если песни нет в открытых источниках: skip — пропустить, app — открыть в Spotify / браузере. */
+    public String fallback = "skip";
+    public boolean allowVersions = false;
+    /** Папка своих треков; пусто — config/naovisual/music. */
+    public String localFolder = "";
 
     // --- последняя сессия
     public String lastUrl = "";

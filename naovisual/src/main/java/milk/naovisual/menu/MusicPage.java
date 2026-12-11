@@ -95,7 +95,8 @@ final class MusicPage {
 
     private void submit() {
         if (url.isBlank()) return;
-        player.load(url.trim());
+        if (milk.naovisual.music.api.LinkParser.parse(url.trim(), settings.customHost) == null) player.search(url.trim());
+        else player.load(url.trim());
         focused = false;
         queueScroll.snap(0);
     }
@@ -169,14 +170,14 @@ final class MusicPage {
 
     // --- верх: поле ссылки и кнопка ---------------------------------------------------------------------
     private void topBar(GuiGraphics g, Theme t, float a) {
-        int fx = X0 + PAD, fy = PAD, fw = W - PAD * 2 - 132, fh = 34;
+        int fx = X0 + PAD, fy = PAD, fw = W - PAD * 2 - 132 - 128, fh = 34;
         Render2D.roundedRect(g, fx, fy, fw, fh, 10, ColorUtil.withAlpha(t.panel, 225));
         Render2D.roundedOutline(g, fx, fy, fw, fh, 10, focused ? ColorUtil.withAlpha(t.accent, 160) : t.border);
         Render2D.textCrisp(g, "♫", fx + 12, fy + 12, screen.TXT, t.accent, false);
         int textX = fx + 30, maxW = (int) ((fw - 60) / screen.SMALL);
         boolean blink = focused && (System.currentTimeMillis() / 500) % 2 == 0;
         if (url.isEmpty() && !focused) {
-            Render2D.textCrisp(g, "Вставьте ссылку: Spotify, SoundCloud, YouTube, YouTube Music, Audius…", textX, fy + 13, screen.SMALL, t.textMuted, false);
+            Render2D.textCrisp(g, "Название трека или ссылка (Spotify, YouTube, SoundCloud, Audius) — Enter", textX, fy + 13, screen.SMALL, t.textMuted, false);
         } else {
             String shown = url;
             while (Render2D.width(shown) > maxW && shown.length() > 1) shown = shown.substring(1);
@@ -185,13 +186,20 @@ final class MusicPage {
         screen.hits.add(new NaoMenuScreen.Hit(fx, fy, fw - 30, fh, b -> focused = true, null, null, null));
         if (!url.isEmpty()) iconButton(g, t, "clear", fx + fw - 28, fy + 7, 20, 20, "✕", false, () -> url = "");
 
-        int bx = fx + fw + 10, bw = 122;
+        int bx = fx + fw + 10, bw = 116;
         boolean busy = player.status() == MusicPlayer.Status.LOADING_TRACK || player.status() == MusicPlayer.Status.LOADING_PLAYLIST;
         float hv = hover("load", bx, fy, bw, fh);
         Render2D.roundedRect(g, bx, fy, bw, fh, 10, mixColor(t.accent, lighten(t.accent, 0.2f), hv));
         String label = busy ? "Загрузка" + ".".repeat((int) (time * 3) % 4) : "Загрузить";
         Render2D.textCrisp(g, label, bx + bw / 2f - Render2D.width(label) * screen.TXT / 2f, fy + 11, screen.TXT, 0xFFFFFFFF, false);
         screen.hits.add(new NaoMenuScreen.Hit(bx, fy, bw, fh, b -> submit(), null, null, null));
+        int lx = bx + bw + 6, lw = 122;
+        float hl = hover("local", lx, fy, lw, fh);
+        Render2D.roundedRect(g, lx, fy, lw, fh, 10, ColorUtil.withAlpha(t.panel, Math.round(200 + 40 * hl)));
+        Render2D.roundedOutline(g, lx, fy, lw, fh, 10, ColorUtil.withAlpha(t.border, 255));
+        String ll = "▤ Мои треки";
+        Render2D.textCrisp(g, ll, lx + lw / 2f - Render2D.width(ll) * screen.TXT / 2f, fy + 11, screen.TXT, t.text, false);
+        screen.hits.add(new NaoMenuScreen.Hit(lx, fy, lw, fh, b -> { player.loadLocal(); queueScroll.snap(0); }, null, null, null));
 
         // строка состояния / ошибки
         int sy = fy + fh + 8;
@@ -206,14 +214,19 @@ final class MusicPage {
     private String[] statusText() {
         MusicError e = player.error();
         return switch (player.status()) {
+            case SEARCHING -> new String[]{"Поиск…", null};
             case LOADING_TRACK -> new String[]{"Загрузка композиции…", null};
             case LOADING_PLAYLIST -> new String[]{"Загрузка плейлиста…", null};
             case BUFFERING -> new String[]{"Буферизация…", null};
-            case PLAYING -> new String[]{"Играет", null};
+            case PLAYING -> new String[]{"Играет", player.playback() != null ? player.playback().message() : null};
             case PAUSED -> new String[]{"Пауза", null};
             case CLIENT -> new String[]{"Играет в приложении Spotify", milk.naovisual.music.SpotifyClient.fullControl() ? null : "управление — в самом приложении"};
             case EXTERNAL -> new String[]{"Открыто во внешнем плеере", player.playback() != null && player.playback().message() != null ? player.playback().message() : null};
-            case ERROR -> new String[]{e == null ? "Ошибка" : e.title, e == null ? null : e.hint};
+            case ERROR -> player.emptyLocal()
+                    ? new String[]{"Папка «Мои треки» пуста", "Кинь MP3 / OGG / WAV в открывшуюся папку и нажми «Мои треки» ещё раз"}
+                    : e == MusicError.UNAVAILABLE && player.current() != null && player.current().unavailableReason() != null
+                    ? new String[]{player.current().unavailableReason(), settings.autoAdvance ? "переключаю на следующую…" : null}
+                    : new String[]{e == null ? "Ошибка" : e.title, e == null ? null : e.hint};
             case IDLE -> new String[]{player.current() == null ? "Плейлист или трек появятся здесь" : "Готово — нажмите ▶", null};
         };
     }
@@ -336,7 +349,7 @@ final class MusicPage {
 
     private void emptyCard(GuiGraphics g, Theme t, int x, int y, int w) {
         Render2D.textCrisp(g, "Нет музыки", x + 20, y, screen.HEAD * 0.85f, t.text, false);
-        Render2D.textCrisp(g, "Вставьте ссылку сверху и нажмите «Загрузить».", x + 20, y + 26, screen.SMALL, t.textMuted, false);
+        Render2D.textCrisp(g, "Название трека или ссылка — в поле сверху.", x + 20, y + 26, screen.SMALL, t.textMuted, false);
         int cy = y + 52, cx = x + 20;
         for (Source s : new Source[]{Source.SPOTIFY, Source.SOUNDCLOUD, Source.YOUTUBE, Source.YOUTUBE_MUSIC, Source.AUDIUS}) {
             int bw = (int) (Render2D.width(s.title) * screen.SMALL) + 24;
@@ -344,8 +357,8 @@ final class MusicPage {
             platformBadge(g, t, s, cx, cy);
             cx += bw + 8;
         }
-        Render2D.textCrisp(g, "Audius играет прямо в игре. Spotify — через его приложение,", x + 20, cy + 34, screen.SMALL, t.textMuted, false);
-        Render2D.textCrisp(g, "YouTube и SoundCloud — во внешнем плеере (их правила).", x + 20, cy + 50, screen.SMALL, t.textMuted, false);
+        Render2D.textCrisp(g, "Впиши название (shadowraze, phonk…) — найду и включу в игре.", x + 20, cy + 34, screen.SMALL, t.textMuted, false);
+        Render2D.textCrisp(g, "Ссылки ищутся в открытых источниках. Свои MP3 — «Мои треки».", x + 20, cy + 50, screen.SMALL, t.textMuted, false);
     }
 
     private void cover(GuiGraphics g, Identifier tex, int x, int y, int size, float alpha, float scale) {
@@ -471,7 +484,7 @@ final class MusicPage {
 
     // --- настройки ---------------------------------------------------------------------------------------
     private void settingsPopup(GuiGraphics g, Theme t, float s) {
-        int w = 320, h = 430, x = X0 + PAD + CARD_W - w + 10, y = H - PAD - h - 56 + Math.round((1 - s) * 14);
+        int w = 320, h = 480, x = X0 + PAD + CARD_W - w + 10, y = H - PAD - h - 56 + Math.round((1 - s) * 14);
         int a = Math.round(255 * s);
         // клик мимо — закрыть
         screen.hits.add(new NaoMenuScreen.Hit(X0, 0, W, H, b -> showSettings = false, null, d -> {}, null));
@@ -494,6 +507,9 @@ final class MusicPage {
         List<String> q = player.playback() != null && !player.playback().qualities().isEmpty() ? player.playback().qualities() : List.of();
         ry = cycle(g, t, "Качество аудио", x, ry, w, q.isEmpty() ? "Авто (источник не даёт выбора)" : settings.quality,
                 q.isEmpty() ? null : () -> { int k = (q.indexOf(settings.quality) + 1) % q.size(); settings.quality = q.get(k); }, a);
+        ry = cycle(g, t, "Если песни нет в открытых", x, ry, w, settings.fallback.equals("app") ? "Открыть в Spotify / браузере" : "Пропустить",
+                () -> settings.fallback = settings.fallback.equals("app") ? "skip" : "app", a);
+        ry = toggle(g, t, "Ремиксы и каверы, если нет оригинала", x, ry, w, settings.allowVersions, v -> settings.allowVersions = v, a);
         String mode = switch (settings.apiMode) { case "remote" -> "Свой сервер"; case "mock" -> "Демо (Mock API)"; default -> "Встроенный"; };
         ry = cycle(g, t, "Music Bridge API", x, ry, w, mode, () -> {
             settings.apiMode = switch (settings.apiMode) { case "local" -> "remote"; case "remote" -> "mock"; default -> "local"; };

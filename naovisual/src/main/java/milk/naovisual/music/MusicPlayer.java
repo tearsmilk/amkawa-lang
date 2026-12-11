@@ -26,7 +26,7 @@ import java.util.Random;
  * Живёт независимо от меню, мира и сервера.
  */
 public final class MusicPlayer {
-    public enum Status { IDLE, LOADING_TRACK, LOADING_PLAYLIST, BUFFERING, PLAYING, PAUSED, CLIENT, EXTERNAL, ERROR }
+    public enum Status { IDLE, SEARCHING, LOADING_TRACK, LOADING_PLAYLIST, BUFFERING, PLAYING, PAUSED, CLIENT, EXTERNAL, ERROR }
     public enum Repeat { OFF, ALL, ONE }
 
     private static MusicPlayer instance;
@@ -91,13 +91,14 @@ public final class MusicPlayer {
     }
 
     public MusicApi api() {
-        String key = settings.apiMode + "|" + settings.apiUrl + "|" + settings.customHost;
+        String key = settings.apiMode + "|" + settings.apiUrl + "|" + settings.customHost + "|" + settings.jamendoClientId + "|"
+                + settings.spotifyClientId + "|" + settings.spotifyClientSecret + "|" + settings.fallback + "|" + settings.allowVersions;
         if (api == null || !key.equals(apiKey)) {
             apiKey = key;
             api = switch (settings.apiMode) {
-                case "remote" -> settings.apiUrl.isBlank() ? new LocalMusicApi(settings.customHost) : new RemoteMusicApi(settings.apiUrl, settings.deviceId);
+                case "remote" -> settings.apiUrl.isBlank() ? new LocalMusicApi(settings) : new RemoteMusicApi(settings.apiUrl, settings.deviceId);
                 case "mock" -> new MockMusicApi();
-                default -> new LocalMusicApi(settings.customHost);
+                default -> new LocalMusicApi(settings);
             };
         }
         return api;
@@ -141,6 +142,7 @@ public final class MusicPlayer {
 
     private void load(String url, boolean autoplay, int startIndex, double startPos) {
         if (url == null || url.isBlank()) { fail(MusicError.INVALID_LINK); return; }
+        if (url.equals("local:")) { loadLocal(); return; }
         long token = ++loadToken;
         sourceUrl = url.trim();
         error = null;
@@ -187,6 +189,71 @@ public final class MusicPlayer {
         }
     }
 
+    /** Поиск по названию: результаты становятся очередью, текущая песня продолжает играть. */
+    public void search(String query) {
+        if (query == null || query.isBlank()) return;
+        long token = ++loadToken;
+        String q = query.trim();
+        error = null;
+        Status before = status;
+        status = Status.SEARCHING;
+        api().search(q).whenComplete((list, err) -> Minecraft.getInstance().execute(() -> {
+            if (token != loadToken) return;
+            if (err != null) { fail(MusicError.of(err)); return; }
+            boolean playingNow = isPlaying();
+            queue.clear();
+            queue.addAll(list);
+            collection = new MusicCollection("search:" + q, milk.naovisual.music.model.Source.CUSTOM, MusicCollection.Kind.PLAYLIST,
+                    "Поиск: " + q, "", null, list.size(), null, null);
+            total = list.size();
+            nextOffset = -1;
+            index = -1;
+            rebuildOrder();
+            changedAt = System.currentTimeMillis();
+            if (list.isEmpty()) { fail(MusicError.UNAVAILABLE); return; }
+            status = playingNow ? (before == Status.SEARCHING ? Status.PLAYING : before) : Status.IDLE;
+            if (status == Status.ERROR || status == Status.SEARCHING) status = playingNow ? Status.PLAYING : Status.IDLE;
+        }));
+    }
+
+    /** Свои файлы из папки: всё сразу в очередь. */
+    public void loadLocal() {
+        long token = ++loadToken;
+        error = null;
+        status = Status.LOADING_PLAYLIST;
+        milk.naovisual.music.api.Http.POOL.execute(() -> {
+            List<MusicTrack> files;
+            try { files = LocalLibrary.scan(); } catch (Exception e) { files = List.of(); }
+            List<MusicTrack> found = files;
+            Minecraft.getInstance().execute(() -> {
+                if (token != loadToken) return;
+                if (found.isEmpty()) {
+                    OpenLink.open(LocalLibrary.folder().toUri().toString());
+                    error = MusicError.UNAVAILABLE;
+                    status = Status.ERROR;
+                    emptyLocal = true;
+                    return;
+                }
+                emptyLocal = false;
+                stopPlayback();
+                queue.clear();
+                queue.addAll(found);
+                collection = new MusicCollection("local:all", milk.naovisual.music.model.Source.DIRECT, MusicCollection.Kind.PLAYLIST,
+                        "Мои треки", "", null, found.size(), null, null);
+                total = found.size();
+                nextOffset = -1;
+                sourceUrl = "local:";
+                rebuildOrder();
+                settings.lastUrl = "local:";
+                settings.save();
+                afterQueue(settings.autoplay, 0, 0);
+            });
+        });
+    }
+
+    private boolean emptyLocal;
+    public boolean emptyLocal() { return emptyLocal; }
+
     /** Следующая страница большого плейлиста (по мере прокрутки). */
     public void loadMore() { loadMore(null); }
 
@@ -221,10 +288,15 @@ public final class MusicPlayer {
         changedAt = System.currentTimeMillis();
         error = null;
         stopPlayback();
-        if (!current.available() || current.playback() == PlaybackType.UNAVAILABLE) { fail(MusicError.UNAVAILABLE); return; }
+        if (!current.available() || current.playback() == PlaybackType.UNAVAILABLE) { unavailable(current, current.unavailableReason()); return; }
         status = Status.BUFFERING;
         long token = ++loadToken;
         MusicTrack t = current;
+        // свои файлы и прямые ссылки играют сами, без API
+        if (t.source() == milk.naovisual.music.model.Source.DIRECT && t.uri() != null) {
+            startPlayback(t, new PlaybackInfo(PlaybackType.STREAM, t.uri(), null, t.pageUrl(), null, List.of()), startPos);
+            return;
+        }
         api().playback(t, settings.quality).whenComplete((info, err) -> Minecraft.getInstance().execute(() -> {
             if (token != loadToken) return;
             if (err != null) { fail(MusicError.of(err)); return; }
@@ -250,9 +322,26 @@ public final class MusicPlayer {
                 OpenLink.open(info.uri() != null ? info.uri() : t.pageUrl());
                 status = Status.EXTERNAL;
             }
-            case UNAVAILABLE -> fail("restricted".equals(info.message()) ? MusicError.RESTRICTED : MusicError.UNAVAILABLE);
+            case UNAVAILABLE -> { if ("restricted".equals(info.message())) fail(MusicError.RESTRICTED); else unavailable(t, info.message()); }
         }
     }
+
+    /** Трек нельзя сыграть: помечаем карточку и (при автопереключении) через секунду берём следующий. */
+    private void unavailable(MusicTrack t, String reason) {
+        int i = queue.indexOf(t);
+        MusicTrack marked = new MusicTrack(t.id(), t.source(), t.title(), t.artist(), t.album(), t.coverUrl(), t.durationMs(),
+                PlaybackType.UNAVAILABLE, t.pageUrl(), t.uri(), false, reason == null ? "Недоступно" : reason);
+        if (i >= 0) queue.set(i, marked);
+        if (current == t) current = marked;
+        fail(MusicError.UNAVAILABLE);
+        if (settings.autoAdvance && queue.size() > 1 && skipped < queue.size()) {
+            skipped++;
+            skipAt = System.currentTimeMillis() + 900;
+        }
+    }
+
+    private long skipAt;
+    private int skipped;
 
     private void stopPlayback() {
         if (engine != null) engine.stop();
@@ -278,6 +367,7 @@ public final class MusicPlayer {
     }
 
     public void next() {
+        if (index < 0 && !order.isEmpty()) { playIndex(order.get(0)); return; }
         if (mode() == PlaybackType.CLIENT && SpotifyClient.fullControl() && queue.size() <= 1) { SpotifyClient.next(); return; }
         int pos = order.indexOf(index);
         if (pos < 0) pos = 0;
@@ -389,6 +479,8 @@ public final class MusicPlayer {
                 load(settings.lastUrl, settings.resumeOnStart, settings.lastIndex, settings.resumeOnStart ? settings.lastPosition : 0);
             }
         }
+        if (skipAt > 0 && System.currentTimeMillis() >= skipAt) { skipAt = 0; next(); }
+        if (status == Status.PLAYING || status == Status.CLIENT) skipped = 0;
         if (endedFlag) {
             endedFlag = false;
             onTrackEnded();

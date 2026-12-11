@@ -64,14 +64,29 @@ public final class CoverCache {
     }
 
     private static void fetch(String url, Cover c) {
+        if (url.startsWith("id3:") || url.startsWith("file:")) {
+            Http.POOL.execute(() -> {
+                try {
+                    byte[] bytes = LocalLibrary.coverBytes(url);
+                    if (bytes == null) { c.failed = true; return; }
+                    decode(bytes, c);
+                } catch (Exception e) { c.failed = true; }
+            });
+            return;
+        }
         HttpRequest req;
         try {
             req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).header("User-Agent", Http.UA).GET().build();
         } catch (IllegalArgumentException e) { c.failed = true; return; }
         Http.CLIENT.sendAsync(req, HttpResponse.BodyHandlers.ofByteArray()).thenAcceptAsync(resp -> {
+            if (resp.statusCode() >= 300) { c.failed = true; return; }
+            decode(resp.body(), c);
+        }, Http.POOL).exceptionally(t -> { c.failed = true; return null; });
+    }
+
+    private static void decode(byte[] bytes, Cover c) {
             try {
-                if (resp.statusCode() >= 300) { c.failed = true; return; }
-                BufferedImage src = ImageIO.read(new ByteArrayInputStream(resp.body()));
+                BufferedImage src = ImageIO.read(new ByteArrayInputStream(bytes));
                 if (src == null) { c.failed = true; return; }
                 // квадрат по центру (обложки YouTube 16:9) → SIZE×SIZE
                 int side = Math.min(src.getWidth(), src.getHeight());
@@ -104,6 +119,5 @@ public final class CoverCache {
             } catch (Exception e) {
                 c.failed = true;
             }
-        }, Http.POOL).exceptionally(t -> { c.failed = true; return null; });
     }
 }

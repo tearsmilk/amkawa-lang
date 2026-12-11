@@ -1,8 +1,8 @@
 package milk.naovisual.music.api;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import milk.naovisual.music.MusicSettings;
 import milk.naovisual.music.model.MusicCollection;
 import milk.naovisual.music.model.MusicError;
 import milk.naovisual.music.model.MusicTrack;
@@ -18,29 +18,39 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Встроенная реализация Music Bridge без своего сервера — только открытые и разрешённые API:
- * Audius (публичный API, поток разрешён), oEmbed Spotify / YouTube / SoundCloud (название и обложка).
- * Spotify играет через официальный клиент, YouTube и SoundCloud — во внешнем плеере.
+ * Встроенный Music Bridge без своего сервера. Звук — только из источников, которые разрешают играть полные треки
+ * в сторонних приложениях (Audius, Jamendo с ключом), прямых ссылок и своих файлов. Ссылки Spotify / YouTube /
+ * SoundCloud дают название и исполнителя (oEmbed или официальный Spotify API со своими ключами), а сама песня
+ * ищется в открытых источниках и играет прямо в игре.
  */
 public final class LocalMusicApi implements MusicApi {
-    private static final String APP = "NaoVisual";
-    private final String customHost;
-    private volatile String audiusHost;
+    private final MusicSettings s;
+    private final SpotifyWebApi spotify;
     private final Map<String, MusicTrack> tracks = new ConcurrentHashMap<>();
     private final Map<String, MusicCollection> collections = new ConcurrentHashMap<>();
     private final Map<String, List<MusicTrack>> collectionTracks = new ConcurrentHashMap<>();
+    private final Map<String, MusicTrack> matches = new ConcurrentHashMap<>();
 
-    public LocalMusicApi(String customHost) { this.customHost = customHost; }
+    public LocalMusicApi(MusicSettings settings) {
+        this.s = settings;
+        this.spotify = new SpotifyWebApi(settings.spotifyClientId, settings.spotifyClientSecret);
+    }
 
-    @Override public String name() { return "Встроенный (без сервера)"; }
+    @Override public String name() { return "Встроенный · Audius" + (s.jamendoClientId.isBlank() ? "" : " + Jamendo"); }
+
+    @Override
+    public CompletableFuture<List<MusicTrack>> search(String query) {
+        return OpenSources.search(query, s.jamendoClientId, 30).thenApply(list -> { list.forEach(this::remember); return list; });
+    }
 
     @Override
     public CompletableFuture<ResolveResult> resolve(String url) {
-        LinkParser.Link link = LinkParser.parse(url, customHost);
+        LinkParser.Link link = LinkParser.parse(url, s.customHost);
         if (link == null) return CompletableFuture.failedFuture(MusicError.INVALID_LINK.fail(url));
         return switch (link.source()) {
             case AUDIUS -> audiusResolve(link);
-            case SPOTIFY -> oembed("https://open.spotify.com/oembed?url=" + Http.enc(link.url()), link);
+            case SPOTIFY -> spotify.configured() && link.id() != null ? spotifyResolve(link)
+                    : oembed("https://open.spotify.com/oembed?url=" + Http.enc(link.url()), link);
             case YOUTUBE, YOUTUBE_MUSIC -> oembed("https://www.youtube.com/oembed?format=json&url=" + Http.enc(youtubeUrl(link)), link);
             case SOUNDCLOUD -> oembed("https://soundcloud.com/oembed?format=json&url=" + Http.enc(link.url()), link);
             case DIRECT -> {
@@ -50,9 +60,17 @@ public final class LocalMusicApi implements MusicApi {
                 yield CompletableFuture.completedFuture(new ResolveResult(t, null, List.of()));
             }
             case CUSTOM -> CompletableFuture.failedFuture(link.kind() == LinkParser.Kind.UNKNOWN
-                    ? MusicError.UNSUPPORTED_PLATFORM.fail(url)
-                    : MusicError.API_ERROR.fail("Свой сервис доступен только через сервер Music Bridge"));
+                    ? MusicError.UNSUPPORTED_PLATFORM.fail(url) : MusicError.API_ERROR.fail("Свой сервис — через сервер Music Bridge"));
         };
+    }
+
+    /** Свои файлы — коллекция «Мои треки». */
+    public ResolveResult local(List<MusicTrack> files) {
+        MusicCollection c = new MusicCollection("local:all", Source.DIRECT, MusicCollection.Kind.PLAYLIST, "Мои треки", "", null, files.size(), null, null);
+        files.forEach(this::remember);
+        collections.put(c.id(), c);
+        collectionTracks.put(c.id(), files);
+        return new ResolveResult(null, c, files.subList(0, Math.min(50, files.size())));
     }
 
     @Override
@@ -63,21 +81,37 @@ public final class LocalMusicApi implements MusicApi {
 
     @Override
     public CompletableFuture<PlaybackInfo> playback(MusicTrack t, String quality) {
-        return switch (t.playback()) {
-            case STREAM -> {
-                if (t.source() == Source.AUDIUS) {
-                    String trackId = t.id().substring("audius:".length());
-                    yield audiusHost().thenApply(h -> new PlaybackInfo(PlaybackType.STREAM, h + "/v1/tracks/" + Http.enc(trackId) + "/stream?app_name=" + APP,
-                            "mp3", t.pageUrl(), null, List.of()));
-                }
-                yield CompletableFuture.completedFuture(new PlaybackInfo(PlaybackType.STREAM, t.uri(), null, t.pageUrl(), null, List.of()));
+        if (t.playback() == PlaybackType.UNAVAILABLE || !t.available()) return CompletableFuture.completedFuture(PlaybackInfo.unavailable(t.unavailableReason()));
+        if (t.playback() == PlaybackType.STREAM) return streamOf(t, null);
+        // ссылка Spotify / YouTube / SoundCloud: ищем ту же песню там, где её можно играть в игре
+        if (t.id().endsWith("#all")) {
+            return CompletableFuture.completedFuture(s.fallback.equals("app") ? appPlayback(t)
+                    : PlaybackInfo.unavailable("Для плейлиста " + t.source().title + " нужны свои ключи Spotify API (music.json)"));
+        }
+        MusicTrack cached = matches.get(t.id());
+        CompletableFuture<MusicTrack> m = cached != null ? CompletableFuture.completedFuture(cached)
+                : OpenSources.match(t.title(), t.artist(), t.durationMs(), s.jamendoClientId, s.allowVersions);
+        return m.thenCompose(found -> {
+            if (found != null) {
+                matches.put(t.id(), found);
+                return streamOf(found, "Звук: " + found.source().title + " — " + found.line());
             }
-            case CLIENT -> CompletableFuture.completedFuture(new PlaybackInfo(PlaybackType.CLIENT, null, null, t.uri(),
-                    "Играет в приложении " + t.source().title, List.of()));
-            case EXTERNAL -> CompletableFuture.completedFuture(new PlaybackInfo(PlaybackType.EXTERNAL, null, null, t.pageUrl(),
-                    t.source().title + " не разрешает играть звук вне своего плеера — откроется в браузере", List.of()));
-            case UNAVAILABLE -> CompletableFuture.completedFuture(PlaybackInfo.unavailable(t.unavailableReason()));
-        };
+            return CompletableFuture.completedFuture(s.fallback.equals("app") ? appPlayback(t) : PlaybackInfo.unavailable("Нет в открытых источниках"));
+        });
+    }
+
+    private CompletableFuture<PlaybackInfo> streamOf(MusicTrack t, String note) {
+        if (t.source() == Source.AUDIUS) {
+            String id = t.id().substring("audius:".length());
+            return OpenSources.audiusHost().thenApply(h -> new PlaybackInfo(PlaybackType.STREAM, OpenSources.audiusStream(h, id), "mp3", t.pageUrl(), note, List.of()));
+        }
+        return CompletableFuture.completedFuture(new PlaybackInfo(PlaybackType.STREAM, t.uri(), null, t.pageUrl(), note, List.of()));
+    }
+
+    private static PlaybackInfo appPlayback(MusicTrack t) {
+        return t.source() == Source.SPOTIFY
+                ? new PlaybackInfo(PlaybackType.CLIENT, null, null, t.uri(), "Играет в приложении Spotify", List.of())
+                : new PlaybackInfo(PlaybackType.EXTERNAL, null, null, t.pageUrl(), "Открыто во внешнем плеере", List.of());
     }
 
     @Override
@@ -88,68 +122,56 @@ public final class LocalMusicApi implements MusicApi {
 
     @Override
     public CompletableFuture<Page> playlistTracks(MusicCollection c, int offset, int limit) {
+        if (c.id().startsWith("spotify:") && spotify.configured() && !collectionTracks.containsKey(c.id())) {
+            return spotify.tracks(c, offset, limit).thenApply(p -> { p.items().forEach(this::remember); return p; });
+        }
         List<MusicTrack> all = collectionTracks.getOrDefault(c.id(), List.of());
         int from = Math.min(offset, all.size()), to = Math.min(all.size(), offset + limit);
-        List<MusicTrack> page = all.subList(from, to);
-        return CompletableFuture.completedFuture(new Page(List.copyOf(page), all.size(), to < all.size() ? to : -1));
+        return CompletableFuture.completedFuture(new Page(List.copyOf(all.subList(from, to)), all.size(), to < all.size() ? to : -1));
+    }
+
+    // ------------------------------------------------------------------ Spotify (свои ключи)
+    private CompletableFuture<ResolveResult> spotifyResolve(LinkParser.Link link) {
+        return switch (link.kind()) {
+            case TRACK -> spotify.track(link.id()).thenApply(t -> new ResolveResult(remember(t), null, List.of()));
+            case PLAYLIST, ALBUM -> (link.kind() == LinkParser.Kind.ALBUM ? spotify.album(link.id()) : spotify.playlist(link.id()))
+                    .thenCompose(c -> { collections.put(c.id(), c); return spotify.tracks(c, 0, 50).thenApply(p -> {
+                        p.items().forEach(this::remember);
+                        return new ResolveResult(null, new MusicCollection(c.id(), c.source(), c.kind(), c.title(), c.owner(), c.coverUrl(),
+                                p.total() >= 0 ? p.total() : c.total(), c.pageUrl(), c.uri()), p.items());
+                    }); });
+            default -> oembed("https://open.spotify.com/oembed?url=" + Http.enc(link.url()), link);
+        };
     }
 
     // ------------------------------------------------------------------ Audius
-    private CompletableFuture<String> audiusHost() {
-        if (audiusHost != null) return CompletableFuture.completedFuture(audiusHost);
-        return Http.getJson("https://api.audius.co").thenApply(e -> {
-            JsonArray hosts = e.getAsJsonObject().getAsJsonArray("data");
-            if (hosts == null || hosts.isEmpty()) throw MusicError.API_ERROR.fail("Audius: нет узлов");
-            audiusHost = hosts.get(0).getAsString().replaceAll("/+$", "");
-            return audiusHost;
-        });
-    }
-
     private CompletableFuture<ResolveResult> audiusResolve(LinkParser.Link link) {
-        return audiusHost().thenCompose(h -> Http.getJson(h + "/v1/resolve?app_name=" + APP + "&url=" + Http.enc(link.url())).thenCompose(e -> {
+        return OpenSources.audiusHost().thenCompose(h -> Http.getJson(h + "/v1/resolve?app_name=" + OpenSources.APP + "&url=" + Http.enc(link.url())).thenCompose(e -> {
             JsonElement data = e.getAsJsonObject().get("data");
             if (data == null || data.isJsonNull()) throw MusicError.UNAVAILABLE.fail(link.url());
             JsonObject o = data.isJsonArray() ? data.getAsJsonArray().get(0).getAsJsonObject() : data.getAsJsonObject();
             if (o.has("playlist_name")) {
                 String id = Json.str(o, "id");
                 boolean album = Json.bool(o, "is_album", false);
+                JsonObject art = Json.obj(o, "artwork"), user = Json.obj(o, "user");
+                String cover = art == null ? null : Json.str(art, "480x480");
                 MusicCollection c = new MusicCollection("audius:" + id, Source.AUDIUS, album ? MusicCollection.Kind.ALBUM : MusicCollection.Kind.PLAYLIST,
-                        Json.str(o, "playlist_name", "Плейлист"), userName(o), artwork(o), (int) Json.num(o, "track_count", -1), link.url(), null);
-                return Http.getJson(h + "/v1/playlists/" + Http.enc(id) + "/tracks?app_name=" + APP).thenApply(te -> {
+                        Json.str(o, "playlist_name", "Плейлист"), user == null ? "" : Json.str(user, "name", ""), cover, (int) Json.num(o, "track_count", -1), link.url(), null);
+                return Http.getJson(h + "/v1/playlists/" + Http.enc(id) + "/tracks?app_name=" + OpenSources.APP).thenApply(te -> {
                     List<MusicTrack> list = new ArrayList<>();
-                    JsonElement arr = te.getAsJsonObject().get("data");
-                    if (arr instanceof JsonArray a) for (JsonElement x : a) list.add(remember(audiusTrack(x.getAsJsonObject()).withAlbum(c.title())));
+                    if (te.getAsJsonObject().get("data") instanceof com.google.gson.JsonArray a)
+                        for (JsonElement x : a) list.add(remember(OpenSources.audiusTrack(x.getAsJsonObject()).withAlbum(c.title())));
                     MusicCollection full = new MusicCollection(c.id(), c.source(), c.kind(), c.title(), c.owner(), c.coverUrl(), list.size(), c.pageUrl(), null);
                     collections.put(full.id(), full);
                     collectionTracks.put(full.id(), list);
                     return new ResolveResult(null, full, list.subList(0, Math.min(50, list.size())));
                 });
             }
-            return CompletableFuture.completedFuture(new ResolveResult(remember(audiusTrack(o)), null, List.of()));
+            return CompletableFuture.completedFuture(new ResolveResult(remember(OpenSources.audiusTrack(o)), null, List.of()));
         }));
     }
 
-    private static MusicTrack audiusTrack(JsonObject o) {
-        boolean streamable = Json.bool(o, "is_streamable", true) && !Json.bool(o, "is_delete", false);
-        String permalink = Json.str(o, "permalink");
-        return new MusicTrack("audius:" + Json.str(o, "id"), Source.AUDIUS, Json.str(o, "title", "Без названия"), userName(o), null,
-                artwork(o), Json.num(o, "duration", 0) * 1000, streamable ? PlaybackType.STREAM : PlaybackType.UNAVAILABLE,
-                permalink == null ? null : "https://audius.co" + permalink, null, streamable, streamable ? null : "Трек закрыт автором");
-    }
-
-    private static String userName(JsonObject o) {
-        JsonObject u = Json.obj(o, "user");
-        return u == null ? "" : Json.str(u, "name", "");
-    }
-
-    private static String artwork(JsonObject o) {
-        JsonObject a = Json.obj(o, "artwork");
-        if (a == null) return null;
-        String s = Json.str(a, "480x480");
-        return s != null ? s : Json.str(a, "150x150");
-    }
-
-    // ------------------------------------------------------------------ oEmbed
+    // ------------------------------------------------------------------ oEmbed (название и обложка)
     private CompletableFuture<ResolveResult> oembed(String endpoint, LinkParser.Link link) {
         return Http.getJson(endpoint).thenApply(e -> {
             JsonObject o = e.getAsJsonObject();
@@ -157,15 +179,19 @@ public final class LocalMusicApi implements MusicApi {
             String author = Json.str(o, "author_name", "");
             String cover = Json.str(o, "thumbnail_url");
             Source src = link.source();
-            if (src == Source.SOUNDCLOUD && title.contains(" by ") && author.isBlank()) {
+            if (src == Source.SOUNDCLOUD && title.contains(" by ")) {
                 int i = title.lastIndexOf(" by ");
-                author = title.substring(i + 4);
+                if (author.isBlank()) author = title.substring(i + 4);
                 title = title.substring(0, i);
+            }
+            if (src == Source.YOUTUBE || src == Source.YOUTUBE_MUSIC) {
+                author = author.replaceAll("(?i)\\s*(vevo|- topic|official)$", "").trim();
+                int dash = title.indexOf(" - ");
+                if (dash > 0) { author = title.substring(0, dash).trim(); title = title.substring(dash + 3).trim(); }
             }
             PlaybackType type = src == Source.SPOTIFY ? PlaybackType.CLIENT : PlaybackType.EXTERNAL;
             String uri = src == Source.SPOTIFY && link.id() != null ? "spotify:" + kindWord(link.kind()) + ":" + link.id() : null;
             if (link.kind() == LinkParser.Kind.PLAYLIST || link.kind() == LinkParser.Kind.ALBUM) {
-                // без своего сервера список композиций этих платформ недоступен: коллекция играет целиком в их плеере
                 MusicCollection c = new MusicCollection(src.name().toLowerCase() + ":" + link.id(), src,
                         link.kind() == LinkParser.Kind.ALBUM ? MusicCollection.Kind.ALBUM : MusicCollection.Kind.PLAYLIST,
                         title, author, cover, 1, link.url(), uri);

@@ -33,6 +33,11 @@ public interface MusicApi {
     /** GET /v1/playlists/{id}/tracks */
     CompletableFuture<Page> playlistTracks(MusicCollection collection, int offset, int limit);
 
+    /** GET /v1/search?q= — поиск по названию в источниках, которые можно играть в игре. */
+    default CompletableFuture<List<MusicTrack>> search(String query) {
+        return CompletableFuture.failedFuture(milk.naovisual.music.model.MusicError.UNSUPPORTED_PLATFORM.fail("search"));
+    }
+
     /** POST /v1/playback/state — только у своего сервера; локально состояние хранит сам мод. */
     default CompletableFuture<Void> saveState(JsonObject state) { return CompletableFuture.completedFuture(null); }
 

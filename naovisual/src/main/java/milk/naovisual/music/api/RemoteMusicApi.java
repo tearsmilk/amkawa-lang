@@ -75,6 +75,11 @@ public final class RemoteMusicApi implements MusicApi {
     }
 
     @Override
+    public CompletableFuture<List<MusicTrack>> search(String query) {
+        return Http.getJson(base + "/v1/search?q=" + Http.enc(query)).thenApply(e -> tracks(e.isJsonObject() ? e.getAsJsonObject().get("items") : e));
+    }
+
+    @Override
     public CompletableFuture<Void> saveState(JsonObject state) {
         state.addProperty("device", device);
         return Http.postJson(base + "/v1/playback/state", state).thenApply(x -> null);
