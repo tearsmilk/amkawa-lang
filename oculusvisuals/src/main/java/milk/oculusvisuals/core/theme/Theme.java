@@ -45,7 +45,7 @@ public final class Theme {
     /** Чёрно-белая, как виджеты iOS: чёрный фон, графитовые плитки, белый акцент. */
     public static final Theme MONO = new Theme("Монохром",
             0xF20B0B0C, 0xFF1C1C1E, 0xFF151517, 0x1AFFFFFF,
-            0xFFF5F5F7, 0xFF8E8E93, 0xFFFFFFFF, 0x26FFFFFF, 0xFFFF6B60, 0xFFE5E5EA, false);
+            0xFFF5F5F7, 0xFF9A9AA0, 0xFFFFFFFF, 0x26FFFFFF, 0xFFFF6B60, 0xFFE5E5EA, false);
 
     /** Светлый монохром: белые плитки, чёрный акцент. */
     public static final Theme MONO_LIGHT = new Theme("Монохром светлый",

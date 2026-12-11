@@ -65,6 +65,6 @@ class ThemeContrastTest {
         assertEquals(Math.round(0xF2 * 0.5f), ColorUtil.alpha(t.background));
         assertEquals(ColorUtil.alpha(Theme.CLAUDE.text), ColorUtil.alpha(t.text));
         assertEquals(Theme.CLAUDE.accent, t.accent);
-        assertEquals(6, Theme.ALL.size());
+        assertEquals(8, Theme.ALL.size());
     }
 }
