@@ -1,6 +1,7 @@
 # OculusVisuals
 
-Клиентский мод визуалов для Minecraft **1.21.11** (Fabric, Java 21, Mojang mappings). Написан с нуля на Java,
+Клиентский мод визуалов для Minecraft **26.3** (Fabric, Java 25; игра без обфускации — маппинги не нужны). Версии 0.x
+были для 1.21.11, 1.0.0 — первая на 26.3. Написан с нуля на Java,
 пакет `milk.oculusvisuals`, автор tearsmilk. Меню открывается на **правый Shift** (клавиша меняется в настройках управления),
 редактор HUD — на правый Ctrl (модуль «Клавиши»).
 
@@ -50,6 +51,9 @@ cd oculusvisuals
 # build/libs/oculusvisuals-<версия>.jar + oculusvisuals-mod.json (метаданные для лаунчера Эта)
 ```
 
+Нужна JDK 25 (если Gradle запущен на более старой Java, тулчейн скачает её сам). Fabric Loom 1.19, Gradle 9.8.2,
+Fabric Loader 0.20.1, Fabric API 0.169.0+26.3.
+
 Тесты — JUnit 5 (`./gradlew test`). CI: `.github/workflows/oculusvisuals-mod.yml` собирает на каждый push в `oculusvisuals/**`,
 релиз — тег `oculusvisuals-v<версия>` или `workflow_dispatch` с `release_version`.
 
@@ -59,4 +63,14 @@ cd oculusvisuals
 - `core/render` — 2D/3D примитивы (скруглённые панели, линии, боксы, кольца, билборды), проекция в экран, `Mesh` + `CosmeticTypes` + `CosmeticsLayer` для косметики на модели игрока;
 - `core/particle` — своя система частиц, `core/discord` — IPC-клиент, `core/config` — профили;
 - `menu/` — меню (рисуется в сетке 966×699 и масштабируется под экран), `core/hud/HudEditorScreen` — редактор HUD;
-- `mixin/` — точечные миксины: огонь на экране, руки, взмах, тотем/урон/прыжок, кристаллы, предметы на земле, туман, гамма, время суток, чат, аспект, приближение (`GameRenderer.getFov`, `MouseHandler`), своя анимация взмаха (`ItemInHandRenderer.swingArm`).
+- `mixin/` — точечные миксины: огонь на экране, руки (`FirstPersonHandsAndItemsRenderer`), взмах, тотем/урон/прыжок, кристаллы, предметы на земле, туман, гамма (`LightmapRenderStateExtractor`), время суток (часы мира `ClientClockManager`), чат, аспект и приближение (`Camera.setupPerspective` / `calculateFov`, `MouseHandler`), своя анимация взмаха (`swingArm`).
+
+### Рендер на 26.x
+
+- Интерфейс: `GuiGraphicsExtractor` (бывший `GuiGraphics`). Фигуры и SDF-текст — свои конвейеры `core/render/OvPipelines`
+  (API `com.mojang.renderpearl`, регистрируются при старте клиента как необязательные: если шейдер не собрался, мод рисует
+  по-старому). Свои атрибуты вершины (`OvRect` / `OvRadius` / `OvExtra` / `OvClip` / `OvClipStyle`) пишутся через
+  `BufferBuilderAccessor` (адрес вершины + смещение из формата). Шейдеры — `#version 330` + `layout(location = …)`, `#include`.
+- Мир: Fabric `LevelRenderEvents.COLLECT_SUBMITS`; свой `core/render/WorldRenderContext` + `Buffers` (замена MultiBufferSource) —
+  вершины собираются по типам отрисовки и уходят игре через `SubmitNodeCollector.submitCustomGeometry`.
+- Клавиши — скан-коды SDL3 (`core/util/Keys`), мышь — кнопки SDL с единицы; клавиши из профилей 0.x переводятся при загрузке.
