@@ -66,7 +66,10 @@ public final class NaoVisualClient implements ClientModInitializer {
             }
             return InteractionResult.PASS;
         });
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> ModuleRegistry.joinWorld());
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            milk.naovisual.core.util.ServerStats.reset();
+            ModuleRegistry.joinWorld();
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             Targets.reset();
             ParticleSystem.clear();
@@ -82,6 +85,7 @@ public final class NaoVisualClient implements ClientModInitializer {
     public static void registerModules() {
         ModuleRegistry.clear();
         // HUD
+        ModuleRegistry.register(new IslandModule());
         ModuleRegistry.register(new WatermarkModule());
         ModuleRegistry.register(new ArmorModule());
         ModuleRegistry.register(new BossBarsModule());
@@ -134,6 +138,7 @@ public final class NaoVisualClient implements ClientModInitializer {
         ModuleRegistry.register(new KillEffectModule());
         ModuleRegistry.register(new NameProtectModule());
         ModuleRegistry.register(new TrinketModule());
+        ModuleRegistry.register(new MusicModule());
         // Клиент
         ModuleRegistry.register(new FakePlayerModule());
         ModuleRegistry.register(new KeyBindModule());
