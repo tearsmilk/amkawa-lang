@@ -76,6 +76,7 @@ public final class ModuleRegistry {
     public static void attack(Entity e) { each(m -> m.onAttack(e), "onAttack"); }
     public static void totemPop(LivingEntity e) { each(m -> m.onTotemPop(e), "onTotemPop"); }
     public static void damage(LivingEntity e) { each(m -> m.onDamage(e), "onDamage"); }
+    public static void entityDeath(LivingEntity e) { each(m -> m.onEntityDeath(e), "onEntityDeath"); }
     public static void jump(LivingEntity e) { each(m -> m.onJump(e), "onJump"); }
     public static void joinWorld() { each(Module::onJoinWorld, "onJoinWorld"); }
     public static void disconnect() { each(Module::onDisconnect, "onDisconnect"); }

@@ -10,6 +10,7 @@ import milk.oculusvisuals.core.setting.KeybindSetting;
 import milk.oculusvisuals.core.util.Targets;
 import milk.oculusvisuals.menu.OculusMenuScreen;
 import milk.oculusvisuals.modules.client.*;
+import milk.oculusvisuals.modules.hit.*;
 import milk.oculusvisuals.modules.hud.*;
 import milk.oculusvisuals.modules.other.*;
 import milk.oculusvisuals.modules.particle.*;
@@ -118,10 +119,22 @@ public final class OculusVisualsClient implements ClientModInitializer {
         ModuleRegistry.register(new TrajectoryModule());
         ModuleRegistry.register(new TargetRenderModule());
         ModuleRegistry.register(new TrailsModule());
+        // Попадания, урон и смерть
+        ModuleRegistry.register(new ComboKanjiModule());
+        ModuleRegistry.register(new CritLightningModule());
+        ModuleRegistry.register(new DamageInkModule());
+        ModuleRegistry.register(new DamageVignetteModule());
+        ModuleRegistry.register(new LowHealthModule());
+        ModuleRegistry.register(new DeathAnimationModule());
+        ModuleRegistry.register(new DeathScreenModule());
+        ModuleRegistry.register(new HitShockwaveModule());
+        ModuleRegistry.register(new KirisuteModule());
+        ModuleRegistry.register(new TotemPopFxModule());
         // Частицы
         ModuleRegistry.register(new AmbientParticlesModule());
         ModuleRegistry.register(new HitBubblesModule());
         ModuleRegistry.register(new HitParticlesModule());
+        ModuleRegistry.register(new ImpactFxModule());
         ModuleRegistry.register(new TotemParticlesModule());
         // Мир
         ModuleRegistry.register(new BrightModule());
