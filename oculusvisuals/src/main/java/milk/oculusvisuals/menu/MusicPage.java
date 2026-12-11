@@ -31,8 +31,8 @@ import java.util.Map;
  * Рисуется только пока раздел открыт; музыка играет независимо от меню.
  */
 final class MusicPage {
-    private static final int X0 = 201, W = OculusMenuScreen.DESIGN_W - X0, H = OculusMenuScreen.DESIGN_H, PAD = 14;
-    private static final int CARD_W = 340, TOP = 78;
+    private static final int X0 = 10, W = OculusMenuScreen.DESIGN_W - X0 * 2, H = OculusMenuScreen.DESIGN_H, PAD = 14, Y0 = OculusMenuScreen.TOP_H;
+    private static final int CARD_W = 340, TOP = Y0 + 76;
 
     private final OculusMenuScreen screen;
     private final MusicPlayer player = MusicPlayer.get();
@@ -117,7 +117,7 @@ final class MusicPage {
         int target = grey(c != null && c.texture != null ? c.color : 0xFF3A3A3C);   // монохром: от обложки берём только яркость
         tint = mixColor(tint, target, 1 - (float) Math.exp(-dt * 2.5f));
 
-        Render2D.scissor(g, X0, 0, W, H);
+        Render2D.scissor(g, X0, Y0 + 1, W, H - Y0 - 1);
         background(g, t, a);
         topBar(g, t, a);
         playerCard(g, t, track, a);
@@ -134,7 +134,7 @@ final class MusicPage {
     // --- фон: градиент цвета обложки, объёмные кольца, плывущие пятна ------------------------------------
     private void background(GuiGraphics g, Theme t, float a) {
         float k = settings.backgroundAnimations ? settings.animationIntensity : 0;
-        Render2D.gradientV(g, X0, 0, W, H, ColorUtil.withAlpha(tint, Math.round(70 * a)), ColorUtil.withAlpha(tint, 0));
+        Render2D.gradientV(g, X0, Y0, W, H - Y0, ColorUtil.withAlpha(tint, Math.round(70 * a)), ColorUtil.withAlpha(tint, 0));
         if (k <= 0) return;
         float beat = beat();
         int cx = X0 + PAD + CARD_W / 2, cy = TOP + 170;
@@ -170,7 +170,7 @@ final class MusicPage {
 
     // --- верх: поле ссылки и кнопка ---------------------------------------------------------------------
     private void topBar(GuiGraphics g, Theme t, float a) {
-        int fx = X0 + PAD, fy = PAD, fw = W - PAD * 2 - 132 - 128, fh = 34;
+        int fx = X0 + PAD, fy = Y0 + 12, fw = W - PAD * 2 - 132 - 128, fh = 34;
         Render2D.roundedRect(g, fx, fy, fw, fh, 14, ColorUtil.withAlpha(t.panel, 225));
         Render2D.roundedOutline(g, fx, fy, fw, fh, 14, focused ? ColorUtil.withAlpha(t.accent, 160) : t.border);
         Render2D.textCrisp(g, "♫", fx + 12, fy + 12, screen.TXT, t.accent, false);
@@ -487,7 +487,7 @@ final class MusicPage {
         int w = 320, h = 480, x = X0 + PAD + CARD_W - w + 10, y = H - PAD - h - 56 + Math.round((1 - s) * 14);
         int a = Math.round(255 * s);
         // клик мимо — закрыть
-        screen.hits.add(new OculusMenuScreen.Hit(X0, 0, W, H, b -> showSettings = false, null, d -> {}, null));
+        screen.hits.add(new OculusMenuScreen.Hit(X0, Y0 + 1, W, H - Y0 - 1, b -> showSettings = false, null, d -> {}, null));
         Render2D.shadow(g, x, y, w, h, 14, Math.round(90 * s));
         Render2D.roundedRect(g, x, y, w, h, 14, ColorUtil.withAlpha(t.background, Math.min(250, a)));
         Render2D.roundedOutline(g, x, y, w, h, 14, ColorUtil.withAlpha(t.border, a));

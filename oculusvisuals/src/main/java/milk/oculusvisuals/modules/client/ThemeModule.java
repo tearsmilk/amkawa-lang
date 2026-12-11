@@ -16,7 +16,7 @@ public class ThemeModule extends Module {
             .onChange(v -> milk.oculusvisuals.core.render.Render2D.prettyFont = v));
     private final BooleanSetting customAccent = add(new BooleanSetting("Свой акцент", "", false).onChange(v -> refresh()));
     private final ColorSetting accent = add(new ColorSetting("Акцент", "", 0xFFD97757, false).visibleWhen(customAccent::on).onChange(v -> refresh()));
-    private final NumberSetting opacity = add(new NumberSetting("Прозрачность меню", "Непрозрачность панелей меню, %", 75, 10, 100, 5).onChange(v -> refresh()));
+    private final NumberSetting opacity = add(new NumberSetting("Прозрачность меню", "Непрозрачность панелей меню, %", 92, 10, 100, 1).onChange(v -> refresh()));
     private final BooleanSetting blur = add(new BooleanSetting("Размытие", "Размывать мир за меню", true));
     private final NumberSetting blurStrength = add(new NumberSetting("Сила размытия", "", 6, 1, 10, 1).visibleWhen(blur::on));
     private final NumberSetting dim = add(new NumberSetting("Затемнение", "Затемнение мира за меню", 64, 0, 200, 5));

@@ -17,13 +17,32 @@ public final class Render2D {
 
     /** Шрифт интерфейса: Inter (assets/oculusvisuals/font/ui.json, OFL) или ванильный пиксельный. */
     public static boolean prettyFont = true;
-    private static final Style UI = Style.EMPTY.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("oculusvisuals", "ui")));
+    /**
+     * Буквы TTF растеризуются заранее с плотностью oversample пикселей на единицу GUI. Чтобы текст был резким на любом
+     * экране (2K, Retina) и при любом масштабе GUI, берём набор, чья плотность ближе всего к реальной: пиксели экрана
+     * на единицу = масштаб матрицы × масштаб GUI. Иначе картинка букв ужимается/растягивается и мылится.
+     */
+    private static final int[] DENSITY = {2, 3, 4, 5, 6, 8};
+    private static final Style[] STYLES = new Style[DENSITY.length];
+    static {
+        for (int i = 0; i < DENSITY.length; i++)
+            STYLES[i] = Style.EMPTY.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("oculusvisuals", "ui_" + DENSITY[i])));
+    }
 
-    private static Component ui(String s) { return Component.literal(s).withStyle(UI); }
+    private static Style styleFor(float pixelsPerUnit) {
+        for (int i = 0; i < DENSITY.length; i++) if (DENSITY[i] >= pixelsPerUnit - 0.35f) return STYLES[i];
+        return STYLES[DENSITY.length - 1];
+    }
+
+    private static Component ui(String s) { return Component.literal(s).withStyle(STYLES[2]); }
 
     private static void draw(GuiGraphics g, String s, int x, int y, int color, boolean shadow) {
-        if (prettyFont) g.drawString(font(), ui(s), x, y, color, shadow);
-        else draw(g, s, x, y, color, shadow);
+        if (prettyFont) {
+            float ppu = Math.abs(g.pose().m00()) * (float) Minecraft.getInstance().getWindow().getGuiScale();
+            g.drawString(font(), Component.literal(s).withStyle(styleFor(ppu)), x, y, color, shadow);
+        } else {
+            g.drawString(font(), s, x, y, color, shadow);
+        }
     }
 
     public static void rect(GuiGraphics g, int x, int y, int w, int h, int color) {
