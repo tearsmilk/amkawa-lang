@@ -53,7 +53,7 @@ public class ChunkAnimatorModule extends Module {
         }
         int travel = FxMath.chunkTravel(now - first, (long) (m.duration.get() * 1000), m.distance.getFloat(), m.easing.get());
         if (travel == 0) return origin;
-        Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().position();
+        Vec3 eye = Minecraft.getInstance().gameRenderer.mainCamera().position();
         double dx = origin.getX() + 8 - eye.x, dz = origin.getZ() + 8 - eye.z;
         if (dx * dx + dz * dz < NEAR * NEAR) return origin;
         return switch (m.mode.get()) {

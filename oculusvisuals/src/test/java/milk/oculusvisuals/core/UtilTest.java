@@ -65,9 +65,15 @@ class UtilTest {
 
     @Test
     void keyNames() {
-        assertEquals("A", KeyNames.name(65));
-        assertEquals("F5", KeyNames.name(294));
-        assertEquals("Space", KeyNames.name(32));
+        // скан-коды SDL (Minecraft 26.x)
+        assertEquals("A", KeyNames.name(4));
+        assertEquals("F5", KeyNames.name(62));
+        assertEquals("Space", KeyNames.name(44));
+        assertEquals("RShift", KeyNames.name(229));
+        // перевод кодов GLFW из профилей 0.x
+        assertEquals("A", KeyNames.name(milk.oculusvisuals.core.util.Keys.fromGlfw(65)));
+        assertEquals("F5", KeyNames.name(milk.oculusvisuals.core.util.Keys.fromGlfw(294)));
+        assertEquals("Num0", KeyNames.name(milk.oculusvisuals.core.util.Keys.fromGlfw(320)));
         assertEquals("Нет", KeyNames.name(-1));
     }
 

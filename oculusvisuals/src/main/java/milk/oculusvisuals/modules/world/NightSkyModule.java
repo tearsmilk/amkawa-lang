@@ -12,7 +12,7 @@ import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.world.attribute.EnvironmentAttribute;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -126,7 +126,7 @@ public class NightSkyModule extends Module {
         var level = mc.level;
         if (level == null || level.dimensionType().skybox() != DimensionType.Skybox.OVERWORLD) return;
         float pt = Render3D.partial();
-        var camera = mc.gameRenderer.getMainCamera();
+        var camera = mc.gameRenderer.mainCamera();
         camera.attributeProbe().getValue(EnvironmentAttributes.STAR_BRIGHTNESS, pt); // обновляет rawStars через хук
         float n = night() * (1f - level.getRainLevel(pt));
         if (n <= 0.01f) return;

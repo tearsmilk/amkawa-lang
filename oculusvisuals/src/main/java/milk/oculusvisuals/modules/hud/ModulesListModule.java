@@ -9,7 +9,7 @@ import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.setting.SelectSetting;
 import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.core.util.ColorUtil;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +32,7 @@ public class ModulesListModule extends HudModule {
     @Override public boolean defaultEnabled() { return true; }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         List<Module> list = new ArrayList<>();
         for (Module m : ModuleRegistry.all()) {
             if (!m.isEnabled() || m.hideInList.on()) continue;

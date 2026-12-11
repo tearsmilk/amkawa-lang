@@ -12,7 +12,7 @@ import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.core.util.ServerStats;
 import milk.oculusvisuals.modules.other.MusicModule;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * «Остров» сверху по центру, как Dynamic Island: чёрная пилюля. Обычно — пинг и TPS; когда играет музыка,
@@ -77,7 +77,7 @@ public class IslandModule extends HudModule {
 
     // ------------------------------------------------------------ отрисовка
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         setSize(BOX_W, H + 2);
         MusicModule music = ModuleRegistry.get(MusicModule.class);
         NowPlaying.Track track = music.track();
@@ -131,7 +131,7 @@ public class IslandModule extends HudModule {
     }
 
     /** Простой эквалайзер: полосы «дышат» от суммы синусов; на паузе опускаются. Возвращает ширину. */
-    private int drawEqualizer(GuiGraphics g, int x, int y, int h, boolean playing, int n, int alpha) {
+    private int drawEqualizer(GuiGraphicsExtractor g, int x, int y, int h, boolean playing, int n, int alpha) {
         n = Math.max(3, Math.min(8, n));
         double t = System.nanoTime() / 1e9;
         int color = ColorUtil.withAlpha(accent.color(), alpha);
@@ -149,7 +149,7 @@ public class IslandModule extends HudModule {
     }
 
     /** Бегущая строка: стоит 1.5 с, потом едет по кругу; края мягко уходят в фон. */
-    private void drawMarquee(GuiGraphics g, String text, int x, int y, int areaW, float speed, int color, int bg) {
+    private void drawMarquee(GuiGraphicsExtractor g, String text, int x, int y, int areaW, float speed, int color, int bg) {
         if (!text.equals(marqueeText)) {
             marqueeText = text;
             marqueeStart = System.currentTimeMillis();

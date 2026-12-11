@@ -1,7 +1,7 @@
 package milk.oculusvisuals.core.ui;
 
 import milk.oculusvisuals.core.render.Gfx;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * Векторные значки интерфейса. Каждый значок нарисован фигурами шейдера Gfx (отрезки со скруглёнными концами, дуги,
@@ -20,18 +20,18 @@ public final class Icons {
     }
 
     /** Значок по центру (cx, cy) размером size (сторона сетки 16), толщина линии по умолчанию. */
-    public static void draw(GuiGraphics g, Icon icon, float cx, float cy, float size, int color) {
+    public static void draw(GuiGraphicsExtractor g, Icon icon, float cx, float cy, float size, int color) {
         draw(g, icon, cx, cy, size, 1.6f, color);
     }
 
     /** То же со своей толщиной линии (в единицах сетки 16). */
-    public static void draw(GuiGraphics g, Icon icon, float cx, float cy, float size, float stroke, int color) {
+    public static void draw(GuiGraphicsExtractor g, Icon icon, float cx, float cy, float size, float stroke, int color) {
         if ((color >>> 24) == 0 || size <= 0) return;
         new Pen(g, cx, cy, size / 16f, stroke, color).icon(icon);
     }
 
     /** Карандаш в сетке 16×16: переводит координаты значка в координаты экрана. */
-    private record Pen(GuiGraphics g, float cx, float cy, float k, float stroke, int c) {
+    private record Pen(GuiGraphicsExtractor g, float cx, float cy, float k, float stroke, int c) {
         float x(float v) { return cx + v * k; }
         float y(float v) { return cy + v * k; }
 

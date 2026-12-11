@@ -10,9 +10,9 @@ import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.core.util.Kanji;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
@@ -95,7 +95,7 @@ public class ComboKanjiModule extends Module {
     }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
         if (target == null || combo < minCombo.getInt()) return;
         long now = System.currentTimeMillis();
         float t = (now - popStart) / 1000f;
@@ -106,7 +106,7 @@ public class ComboKanjiModule extends Module {
         Vec3 head = target.getPosition(partial).add(0, target.getBbHeight() + 0.7 + rise, 0);
         float[] s = Projection.toScreen(head);
         if (s == null) return;
-        double dist = Math.max(1, head.distanceTo(mc().gameRenderer.getMainCamera().position()));
+        double dist = Math.max(1, head.distanceTo(mc().gameRenderer.mainCamera().position()));
         float pop = t < 0.14f ? 1.8f - 0.8f * t / 0.14f : 1f;
         float alpha = t > life - 0.3f ? (life - t) / 0.3f : 1f;
         float sc = (float) Math.max(0.8, Math.min(3.0, 10.0 / dist)) * size.getFloat() * (1f + Math.min(0.5f, combo * 0.04f)) * pop;
@@ -119,11 +119,11 @@ public class ComboKanjiModule extends Module {
         g.pose().scale(sc, sc);
         // тёмная подложка-обводка, чтобы иероглифы читались на небе и на снегу
         int shade = ColorUtil.withAlpha(0xFF120A0C, 0.6f * alpha);
-        g.drawString(font, text, -1, 0, shade, false);
-        g.drawString(font, text, 1, 0, shade, false);
-        g.drawString(font, text, 0, -1, shade, false);
-        g.drawString(font, text, 0, 1, shade, false);
-        g.drawString(font, text, 0, 0, color, false);
+        g.text(font, text, -1, 0, shade, false);
+        g.text(font, text, 1, 0, shade, false);
+        g.text(font, text, 0, -1, shade, false);
+        g.text(font, text, 0, 1, shade, false);
+        g.text(font, text, 0, 0, color, false);
         g.pose().popMatrix();
     }
 

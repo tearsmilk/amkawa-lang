@@ -7,12 +7,12 @@ import milk.oculusvisuals.core.theme.Theme;
 import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.menu.OculusMenuScreen;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import milk.oculusvisuals.core.util.Keys;
 
 /** Редактор HUD: перетаскивание элементов, прилипание к центру и краям, колесо — масштаб. */
 public class HudEditorScreen extends Screen {
@@ -27,7 +27,7 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         Theme t = ThemeManager.current();
         g.fill(0, 0, width, height, 0x40000000);
         // направляющие
@@ -61,8 +61,8 @@ public class HudEditorScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
         HudModule m = at((int) e.x(), (int) e.y());
         if (m == null) return super.mouseClicked(e, doubleClick);
-        if (e.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-            minecraft.setScreen(OculusMenuScreen.forModule(m));
+        if (e.button() == Keys.MOUSE_RIGHT) {
+            minecraft.gui.setScreen(OculusMenuScreen.forModule(m));
             return true;
         }
         dragging = m;
@@ -104,7 +104,7 @@ public class HudEditorScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent e) {
-        if (e.key() == GLFW.GLFW_KEY_ESCAPE) { onClose(); return true; }
+        if (e.key() == Keys.ESCAPE) { onClose(); return true; }
         return super.keyPressed(e);
     }
 
@@ -117,6 +117,6 @@ public class HudEditorScreen extends Screen {
         return best;
     }
 
-    @Override public void onClose() { ConfigManager.save(); minecraft.setScreen(parent); }
+    @Override public void onClose() { ConfigManager.save(); minecraft.gui.setScreen(parent); }
     @Override public boolean isPauseScreen() { return false; }
 }

@@ -13,7 +13,7 @@ import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.core.util.Crits;
 import milk.oculusvisuals.core.util.Targets;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -89,11 +89,11 @@ public class DamageInkModule extends Module {
     }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
         if (strokes.isEmpty()) return;
         long now = System.currentTimeMillis();
         strokes.removeIf(s -> (now - s.start()) / 1000f > LIFE);
-        Vec3 cam = mc().gameRenderer.getMainCamera().position();
+        Vec3 cam = mc().gameRenderer.mainCamera().position();
         for (Stroke s : strokes) {
             float t = (now - s.start()) / 1000f;
             float rise = (float) (1 - Math.pow(1 - Math.min(1, t / LIFE), 3)) * 0.45f;
@@ -121,7 +121,7 @@ public class DamageInkModule extends Module {
     }
 
     /** Мазок кисти: нажим растёт и спадает, края неровные, к концу мазок светлеет. */
-    private static void drawStroke(GuiGraphics g, float cx, float cy, float length, float height, int color, long seed, int side) {
+    private static void drawStroke(GuiGraphicsExtractor g, float cx, float cy, float length, float height, int color, long seed, int side) {
         if (length < 1) return;
         Random r = new Random(seed);
         int steps = 14;

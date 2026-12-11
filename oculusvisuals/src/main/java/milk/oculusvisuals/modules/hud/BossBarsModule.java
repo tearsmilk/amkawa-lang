@@ -7,7 +7,7 @@ import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.mixin.BossHealthOverlayAccessor;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.LerpingBossEvent;
 import net.minecraft.world.BossEvent;
 
@@ -26,9 +26,9 @@ public class BossBarsModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         List<LerpingBossEvent> events = new ArrayList<>();
-        if (mc().gui != null) events.addAll(((BossHealthOverlayAccessor) mc().gui.getBossOverlay()).oculusvisuals$events().values());
+        if (mc().gui.hud != null) events.addAll(((BossHealthOverlayAccessor) mc().gui.hud.getBossOverlay()).oculusvisuals$events().values());
         int w = 182, rowH = 22;
         int h = Math.max(rowH, events.size() * rowH);
         setSize(w, h);
@@ -45,7 +45,7 @@ public class BossBarsModule extends HudModule {
         }
     }
 
-    private void drawBar(GuiGraphics g, int y, int w, String name, float progress, int c) {
+    private void drawBar(GuiGraphicsExtractor g, int y, int w, String name, float progress, int c) {
         var t = ThemeManager.current();
         if (background.on()) Panels.panel(g, 0, y, w, 20, 0.85f);
         Render2D.textCentered(g, Render2D.trim(name, w - 10), w / 2, y + 3, t.text, false);

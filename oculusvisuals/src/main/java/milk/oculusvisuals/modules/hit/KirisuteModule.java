@@ -11,9 +11,9 @@ import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.core.util.Crits;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
@@ -119,8 +119,8 @@ public class KirisuteModule extends Module {
     }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
-        if (!screen.on() || mc().screen != null) return;
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
+        if (!screen.on() || mc().gui.screen() != null) return;
         float t = (System.currentTimeMillis() - strokeAt) / 260f;
         if (t >= 1 || t < 0) return;
         float w = g.guiWidth(), h = g.guiHeight();

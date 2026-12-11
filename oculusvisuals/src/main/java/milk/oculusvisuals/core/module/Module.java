@@ -7,10 +7,10 @@ import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.GroupSetting;
 import milk.oculusvisuals.core.setting.KeybindSetting;
 import milk.oculusvisuals.core.setting.Setting;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
@@ -79,7 +79,7 @@ public abstract class Module {
     public void onTick() {}
     public void onRenderWorld(WorldRenderContext ctx) {}
     /** Отрисовка поверх HUD (не для HudModule, у тех свой renderHud с позицией). */
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {}
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {}
     public void onAttack(Entity target) {}
     public void onTotemPop(LivingEntity entity) {}
     public void onDamage(LivingEntity entity) {}

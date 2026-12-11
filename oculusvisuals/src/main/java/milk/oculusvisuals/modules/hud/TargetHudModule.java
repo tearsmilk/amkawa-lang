@@ -14,8 +14,8 @@ import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.core.util.Friends;
 import milk.oculusvisuals.core.util.Targets;
 import milk.oculusvisuals.core.util.TextUtil;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -61,7 +61,7 @@ public class TargetHudModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         LivingEntity target = Targets.current();
         if (target == null && Targets.lastAttacked() == null) shownTarget = editor ? mc().player : null;
         if (target != null) shownTarget = target;
@@ -86,7 +86,7 @@ public class TargetHudModule extends HudModule {
         int panel = hurt ? ColorUtil.lerp(t.panel, t.danger, 0.35f) : t.panel;
         Render2D.roundedRect(g, 0, 0, w, h, 5, ColorUtil.withAlpha(panel, Math.min(alpha, 235)));
         Render2D.roundedOutline(g, 0, 0, w, h, 5, ColorUtil.withAlpha(Friends.isFriend(e) ? t.success : t.border, alpha));
-        if (e instanceof AbstractClientPlayer p) PlayerFaceRenderer.draw(g, p.getSkin(), 4, 4, 28);
+        if (e instanceof AbstractClientPlayer p) PlayerFaceExtractor.extractRenderState(g, p.getSkin(), 4, 4, 28);
         else {
             Render2D.roundedRect(g, 4, 4, 28, 28, 4, ColorUtil.withAlpha(t.panelAlt, alpha));
             Render2D.textCentered(g, e.getType().getDescription().getString().substring(0, 1), 18, 14, ColorUtil.withAlpha(t.text, alpha), false);

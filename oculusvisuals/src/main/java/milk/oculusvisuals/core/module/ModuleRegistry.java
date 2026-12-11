@@ -2,9 +2,9 @@ package milk.oculusvisuals.core.module;
 
 import milk.oculusvisuals.OculusVisuals;
 import milk.oculusvisuals.core.hud.HudModule;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
@@ -72,7 +72,7 @@ public final class ModuleRegistry {
 
     public static void tick() { each(Module::onTick, "onTick"); }
     public static void renderWorld(WorldRenderContext ctx) { each(m -> m.onRenderWorld(ctx), "onRenderWorld"); }
-    public static void renderOverlay(GuiGraphics g, DeltaTracker d) { each(m -> m.onRenderOverlay(g, d), "onRenderOverlay"); }
+    public static void renderOverlay(GuiGraphicsExtractor g, DeltaTracker d) { each(m -> m.onRenderOverlay(g, d), "onRenderOverlay"); }
     public static void attack(Entity e) { each(m -> m.onAttack(e), "onAttack"); }
     public static void totemPop(LivingEntity e) { each(m -> m.onTotemPop(e), "onTotemPop"); }
     public static void damage(LivingEntity e) { each(m -> m.onDamage(e), "onDamage"); }

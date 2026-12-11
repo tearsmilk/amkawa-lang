@@ -9,7 +9,7 @@ import milk.oculusvisuals.core.setting.MultiSelectSetting;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.core.util.Friends;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;

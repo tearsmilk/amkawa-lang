@@ -9,8 +9,8 @@ import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.core.util.Friends;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 
@@ -31,11 +31,11 @@ public class TabListModule extends Module {
     }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
         var mc = mc();
-        if (mc.player == null || mc.getConnection() == null || mc.options.hideGui) return;
+        if (mc.player == null || mc.getConnection() == null || mc.gui.hud.isHidden()) return;
         boolean show = mc.options.keyPlayerList.isDown() && (mc.isLocalServer() ? mc.getConnection().getListedOnlinePlayers().size() > 1 : true);
-        if (!show || mc.screen != null) return;
+        if (!show || mc.gui.screen() != null) return;
         List<PlayerInfo> players = new ArrayList<>(mc.getConnection().getListedOnlinePlayers());
         players.sort(Comparator.comparing((PlayerInfo i) -> i.getGameMode() == net.minecraft.world.level.GameType.SPECTATOR)
                 .thenComparing(i -> i.getTeam() == null ? "" : i.getTeam().getName())
@@ -45,7 +45,7 @@ public class TabListModule extends Module {
         int cols = Math.max(1, Math.min(columns.getInt(), (players.size() + perCol - 1) / perCol));
         int rowsUsed = (players.size() + cols - 1) / cols;
         int colW = 10;
-        for (PlayerInfo i : players) colW = Math.max(colW, mc.font.width(mc.gui.getTabList().getNameForDisplay(i)) + (heads.on() ? 12 : 0) + (ping.on() ? 32 : 24) + 6);
+        for (PlayerInfo i : players) colW = Math.max(colW, mc.font.width(mc.gui.hud.getTabList().getNameForDisplay(i)) + (heads.on() ? 12 : 0) + (ping.on() ? 32 : 24) + 6);
         var t = ThemeManager.current();
         int rowH = 10, pad = 6;
         String header = mc.getCurrentServer() != null ? mc.getCurrentServer().name : "Игроки";
@@ -62,10 +62,10 @@ public class TabListModule extends Module {
             boolean self = info.getProfile().id().equals(mc.player.getUUID());
             if (friend || self) Render2D.roundedRect(g, px - 1, py - 1, colW + 2, rowH, 2, self ? t.accentSoft : 0x3355AA55);
             int tx = px;
-            if (heads.on()) { PlayerFaceRenderer.draw(g, info.getSkin(), px, py, 8); tx += 11; }
-            Component name = mc.gui.getTabList().getNameForDisplay(info);
+            if (heads.on()) { PlayerFaceExtractor.extractRenderState(g, info.getSkin(), px, py, 8); tx += 11; }
+            Component name = mc.gui.hud.getTabList().getNameForDisplay(info);
             int nameColor = info.getGameMode() == net.minecraft.world.level.GameType.SPECTATOR ? t.textMuted : t.text;
-            g.drawString(mc.font, name, tx, py, nameColor, false);
+            g.text(mc.font, name, tx, py, nameColor, false);
             int lat = info.getLatency();
             int pc = lat < 100 ? t.success : lat < 250 ? 0xFFE8B84A : t.danger;
             if (ping.on()) Render2D.textRight(g, lat + "ms", px + colW - 2, py, pc, false);

@@ -53,13 +53,13 @@ public class HandTweaksModule extends Module {
         float ry = (useMain ? mainRotY.getFloat() : offRotY.getFloat()) * m;
         float rz = (useMain ? mainRotZ.getFloat() : offRotZ.getFloat()) * m;
         ps.translate(x, y, z);
-        if (rx != 0f) ps.mulPose(new org.joml.Quaternionf().rotateX((float) Math.toRadians(rx)));
-        if (ry != 0f) ps.mulPose(new org.joml.Quaternionf().rotateY((float) Math.toRadians(ry)));
-        if (rz != 0f) ps.mulPose(new org.joml.Quaternionf().rotateZ((float) Math.toRadians(rz)));
+        if (rx != 0f) ps.rotate(new org.joml.Quaternionf().rotateX((float) Math.toRadians(rx)));
+        if (ry != 0f) ps.rotate(new org.joml.Quaternionf().rotateY((float) Math.toRadians(ry)));
+        if (rz != 0f) ps.rotate(new org.joml.Quaternionf().rotateZ((float) Math.toRadians(rz)));
         if (s != 1f) ps.scale(s, s, s);
         if (swingTilt.on() && swingProgress > 0) {
             float a = (float) Math.sin(swingProgress * Math.PI) * 25f;
-            ps.mulPose(new org.joml.Quaternionf().rotateZ((float) Math.toRadians(mainHand ? -a : a)));
+            ps.rotate(new org.joml.Quaternionf().rotateZ((float) Math.toRadians(mainHand ? -a : a)));
         }
     }
 }

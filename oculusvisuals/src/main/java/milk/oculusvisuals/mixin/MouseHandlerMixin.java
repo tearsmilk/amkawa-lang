@@ -19,7 +19,7 @@ public abstract class MouseHandlerMixin {
 
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void oculusvisuals$zoomScroll(long window, double horizontal, double vertical, CallbackInfo ci) {
-        if (window != minecraft.getWindow().handle() || minecraft.screen != null) return;
+        if (window != minecraft.getWindow().handle() || minecraft.gui.screen() != null) return;
         if (ZoomModule.get().onScroll(vertical)) ci.cancel();
     }
 

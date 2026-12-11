@@ -13,7 +13,6 @@ import milk.oculusvisuals.music.model.PlaybackInfo;
 import milk.oculusvisuals.music.model.PlaybackType;
 import milk.oculusvisuals.music.model.ResolveResult;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -528,7 +527,7 @@ public final class MusicPlayer {
         // свёрнутая игра
         if (!settings.playWhenMinimized && engine != null) {
             long win = Minecraft.getInstance().getWindow().handle();
-            boolean iconified = GLFW.glfwGetWindowAttrib(win, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE;
+            boolean iconified = (org.lwjgl.sdl.SDLVideo.SDL_GetWindowFlags(win) & org.lwjgl.sdl.SDLVideo.SDL_WINDOW_MINIMIZED) != 0;
             if (iconified && engine.state() == AudioEngine.State.PLAYING) { engine.pause(); autoPaused = true; }
             else if (!iconified && autoPaused) { engine.resume(); autoPaused = false; }
         }

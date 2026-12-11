@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import milk.oculusvisuals.core.render.Render3D;
 import milk.oculusvisuals.core.util.ColorUtil;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 
 import java.util.ArrayList;
 import java.util.Iterator;

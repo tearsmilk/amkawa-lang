@@ -10,9 +10,9 @@ import milk.oculusvisuals.core.ui.TextEdit;
 import milk.oculusvisuals.core.util.Anim;
 import milk.oculusvisuals.core.util.ColorUtil;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
-import org.lwjgl.glfw.GLFW;
+import milk.oculusvisuals.core.util.Keys;
 
 import java.util.HashMap;
 import java.util.List;
@@ -60,7 +60,7 @@ final class Widgets {
     private record Key(String kind, Object id) {}
 
     /** Уменьшить всё, что рисуется до pop, вокруг центра элемента — эффект нажатия. */
-    void pushPress(GuiGraphics g, float x, float y, float w, float h, float p) {
+    void pushPress(GuiGraphicsExtractor g, float x, float y, float w, float h, float p) {
         float s = 1f - 0.05f * p, cx = x + w / 2, cy = y + h / 2;
         g.pose().pushMatrix();
         g.pose().translate(cx, cy);
@@ -68,14 +68,14 @@ final class Widgets {
         g.pose().translate(-cx, -cy);
     }
 
-    void pop(GuiGraphics g) { g.pose().popMatrix(); }
+    void pop(GuiGraphicsExtractor g) { g.pose().popMatrix(); }
 
     // ================================================================================================ стекло
     /**
      * Стеклянная подложка кнопки: заливка с вертикальным градиентом, блик по верхней половине, светлая кромка,
      * которая разгорается при наведении и нажатии, и тень, которая «прижимается» при нажатии.
      */
-    void glass(GuiGraphics g, Theme t, float x, float y, float w, float h, float r, float hv, float pr, float active) {
+    void glass(GuiGraphicsExtractor g, Theme t, float x, float y, float w, float h, float r, float hv, float pr, float active) {
         if (t.glass()) {
             Gfx.shadow(g, x, y + 2 - pr, w, h, r, 7 - 3 * pr, ColorUtil.withAlpha(0xFF000000, Math.round(46 + 30 * active - 20 * pr)));
             int top = Math.round(20 + 16 * hv + 26 * active + 8 * pr), bottom = Math.round(9 + 10 * hv + 16 * active + 14 * pr);
@@ -95,7 +95,7 @@ final class Widgets {
     }
 
     /** Основная (залитая акцентом) кнопка с глянцем сверху. */
-    void primary(GuiGraphics g, Theme t, float x, float y, float w, float h, float r, float hv, float pr) {
+    void primary(GuiGraphicsExtractor g, Theme t, float x, float y, float w, float h, float r, float hv, float pr) {
         int base = ColorUtil.lerp(t.accent, ColorUtil.brighter(t.accent, 0.12f), hv);
         if (pr > 0.01f) base = ColorUtil.darker(base, 1f - 0.12f * pr);
         Gfx.shadow(g, x, y + 2 - pr, w, h, r, 8 - 3 * pr, ColorUtil.withAlpha(t.glass() ? 0xFF000000 : t.accent, Math.round(70 - 30 * pr)));
@@ -112,7 +112,7 @@ final class Widgets {
     }
 
     /** Кнопка с подписью и значком слева. */
-    void button(GuiGraphics g, Theme t, Object id, String label, Icon icon, float x, float y, float w, float h, Kind kind, Runnable action) {
+    void button(GuiGraphicsExtractor g, Theme t, Object id, String label, Icon icon, float x, float y, float w, float h, Kind kind, Runnable action) {
         float hv = hover(id, x, y, w, h), pr = press(id, x, y, w, h);
         pushPress(g, x, y, w, h, pr);
         int fg;
@@ -133,7 +133,7 @@ final class Widgets {
      * Круглая / таблеточная кнопка-значок. solid — подложка видна всегда (иначе только при наведении);
      * active — включённое состояние (подсвеченный значок и точка под ним).
      */
-    void iconButton(GuiGraphics g, Theme t, Object id, Icon icon, float x, float y, float w, float h, boolean solid, boolean active, Runnable action) {
+    void iconButton(GuiGraphicsExtractor g, Theme t, Object id, Icon icon, float x, float y, float w, float h, boolean solid, boolean active, Runnable action) {
         float hv = hover(id, x, y, w, h), pr = press(id, x, y, w, h);
         float act = Anim.clamp01(spring(new Key("a", id), active ? 1 : 0, 0).to(active ? 1 : 0).get());
         pushPress(g, x, y, w, h, pr);
@@ -156,7 +156,7 @@ final class Widgets {
      * Переключатель iOS: ручка едет на пружине (с лёгким перелётом), вытягивается в движении и при нажатии,
      * дорожка перетекает в акцент. key — объект настройки/модуля, hit — прямоугольник клика (для эффекта нажатия).
      */
-    void toggle(GuiGraphics g, Theme t, Object key, float x, float y, float w, float h, boolean on, float hx, float hy, float hw, float hh) {
+    void toggle(GuiGraphicsExtractor g, Theme t, Object key, float x, float y, float w, float h, boolean on, float hx, float hy, float hw, float hh) {
         Spring s = spring(new Key("sw", key), on ? 1 : 0, 1).to(on ? 1 : 0);
         float p = s.get(), pc = Anim.clamp01(p);
         float pr = press(new Key("swp", key), hx, hy, hw, hh), hv = hover(new Key("swh", key), hx, hy, hw, hh);
@@ -177,7 +177,7 @@ final class Widgets {
     }
 
     /** Стеклянная ручка: тень, градиент, блик сверху, тонкая кромка. */
-    void knob(GuiGraphics g, float x, float y, float w, float h, int color) {
+    void knob(GuiGraphicsExtractor g, float x, float y, float w, float h, int color) {
         float r = h / 2f;
         Gfx.shadow(g, x, y + 1.5f, w, h, r, 4, 0x55000000);
         Gfx.gradient(g, x, y, w, h, r, color, color, ColorUtil.lerp(color, 0xFFCFCFD6, 0.55f), ColorUtil.lerp(color, 0xFFDADAE0, 0.4f));
@@ -192,13 +192,13 @@ final class Widgets {
      * растёт при наведении, и пузырь со значением над ручкой, пока её тянут. Положение заливки догоняет значение
      * на пружине. Клики и перетаскивание добавляет вызывающий (тот же прямоугольник hx..hh).
      */
-    void slider(GuiGraphics g, Theme t, Object key, float x, float y, float w, float frac, int steps, String bubble,
+    void slider(GuiGraphicsExtractor g, Theme t, Object key, float x, float y, float w, float frac, int steps, String bubble,
                 float hx, float hy, float hw, float hh) {
         slider(g, t, key, x, y, w, frac, steps, bubble, hx, hy, hw, hh, 6, 18);
     }
 
     /** То же с размерами: track — толщина дорожки, knobSize — высота ручки (для компактных строк). */
-    void slider(GuiGraphics g, Theme t, Object key, float x, float y, float w, float frac, int steps, String bubble,
+    void slider(GuiGraphicsExtractor g, Theme t, Object key, float x, float y, float w, float frac, int steps, String bubble,
                 float hx, float hy, float hw, float hh, float track, float knobSize) {
         float f = Anim.clamp01(spring(new Key("sl", key), frac, 0).to(frac).get());
         boolean drag = screen.pressedIn(hx, hy, hw, hh);
@@ -232,7 +232,7 @@ final class Widgets {
 
     // ================================================================================================ сегменты
     /** Сегментированный выбор: стеклянная таблетка, выбранный сегмент подсвечен «бегунком», который едет на пружине. */
-    void segmented(GuiGraphics g, Theme t, Object key, float x, float y, float w, float h, List<String> options, int sel, IntConsumer pick) {
+    void segmented(GuiGraphicsExtractor g, Theme t, Object key, float x, float y, float w, float h, List<String> options, int sel, IntConsumer pick) {
         int n = options.size();
         if (n == 0) return;
         float r = h / 2f, sw = (w - 4) / n;
@@ -281,7 +281,7 @@ final class Widgets {
     void closePopover() { popOpen = false; popAppear.to(0); }
 
     /** Кнопка выпадающего списка: значение + шеврон, который переворачивается, пока список открыт. */
-    void dropdown(GuiGraphics g, Theme t, Object key, float x, float y, float w, float h, String value, List<String> options, Consumer<String> pick) {
+    void dropdown(GuiGraphicsExtractor g, Theme t, Object key, float x, float y, float w, float h, String value, List<String> options, Consumer<String> pick) {
         boolean open = popOpen && key.equals(popKey);
         float hv = hover(new Key("dd", key), x, y, w, h), pr = press(new Key("dd", key), x, y, w, h);
         pushPress(g, x, y, w, h, pr);
@@ -313,7 +313,7 @@ final class Widgets {
     private static final int MAX_ROWS = 8;
 
     /** Рисуется последним в кадре — поверх всего, его клики имеют приоритет; клик мимо закрывает. */
-    void drawPopover(GuiGraphics g, Theme t) {
+    void drawPopover(GuiGraphicsExtractor g, Theme t) {
         float a = popAppear.get();
         if (!popOpen && a < 0.01f) return;
         float ac = Anim.clamp01(a);
@@ -370,7 +370,7 @@ final class Widgets {
 
     // ================================================================================================ прокрутка
     /** Полоса прокрутки: тонкая таблетка, на наведении шире; тянется мышью (set получает новую прокрутку). */
-    void scrollbar(GuiGraphics g, Theme t, Object key, float x, float top, float h, float scroll, float max, DoubleConsumer set) {
+    void scrollbar(GuiGraphicsExtractor g, Theme t, Object key, float x, float top, float h, float scroll, float max, DoubleConsumer set) {
         if (max <= 0) return;
         float view = h / (h + max), bh = Math.max(28, h * view), by = top + (h - bh) * (scroll / max);
         boolean drag = screen.pressedIn(x - 6, top, 14, h);
@@ -388,7 +388,7 @@ final class Widgets {
      * Стеклянное поле ввода: значок слева, текст с горизонтальной прокруткой (курсор всегда виден), плавно мигающий
      * курсор, свечение кромки в фокусе и кнопка очистки. Клик ставит курсор в место клика.
      */
-    void field(GuiGraphics g, Theme t, TextEdit e, boolean focused, float x, float y, float w, float h, String placeholder, Icon icon,
+    void field(GuiGraphicsExtractor g, Theme t, TextEdit e, boolean focused, float x, float y, float w, float h, String placeholder, Icon icon,
                Runnable focus, Runnable cleared) {
         float hv = hover(new Key("f", e), x, y, w, h);
         float fo = Anim.clamp01(spring(new Key("ff", e), 0, 0).to(focused ? 1 : 0).get());
@@ -444,16 +444,16 @@ final class Widgets {
 
     /** Общие клавиши редактирования строки. true — клавиша обработана. */
     static boolean editKey(TextEdit e, KeyEvent ev) {
-        boolean word = (ev.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT)) != 0;
-        boolean cmd = (ev.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0;
+        boolean word = (ev.modifiers() & (Keys.MOD_CONTROL | Keys.MOD_ALT)) != 0;
+        boolean cmd = (ev.modifiers() & (Keys.MOD_CONTROL | Keys.MOD_SUPER)) != 0;
         switch (ev.key()) {
-            case GLFW.GLFW_KEY_BACKSPACE -> e.backspace(word);
-            case GLFW.GLFW_KEY_DELETE -> e.delete(word);
-            case GLFW.GLFW_KEY_LEFT -> e.left(word);
-            case GLFW.GLFW_KEY_RIGHT -> e.right(word);
-            case GLFW.GLFW_KEY_HOME -> e.home();
-            case GLFW.GLFW_KEY_END -> e.end();
-            case GLFW.GLFW_KEY_V -> {
+            case Keys.BACKSPACE -> e.backspace(word);
+            case Keys.DELETE -> e.delete(word);
+            case Keys.LEFT -> e.left(word);
+            case Keys.RIGHT -> e.right(word);
+            case Keys.HOME -> e.home();
+            case Keys.END -> e.end();
+            case Keys.V -> {
                 if (!cmd) return false;
                 String clip = Minecraft.getInstance().keyboardHandler.getClipboard();
                 if (clip != null) e.insert(clip.trim());
@@ -465,7 +465,7 @@ final class Widgets {
 
     // ================================================================================================ мелочи
     /** Разделитель, гаснущий к краям. */
-    void divider(GuiGraphics g, Theme t, float x, float y, float w) {
+    void divider(GuiGraphicsExtractor g, Theme t, float x, float y, float w) {
         int c = t.glass() ? 0x22FFFFFF : t.border, z = c & 0xFFFFFF;
         float e = Math.min(40, w / 4);
         Gfx.gradient(g, x, y, e, 1, 0, z, c, c, z);
@@ -474,13 +474,13 @@ final class Widgets {
     }
 
     /** Заголовок блока со значком. */
-    void heading(GuiGraphics g, Theme t, Icon icon, String label, float x, float y) {
+    void heading(GuiGraphicsExtractor g, Theme t, Icon icon, String label, float x, float y) {
         Icons.draw(g, icon, x + 7, y + 4.5f * screen.TXT, 14, t.textMuted);
         Render2D.textCrisp(g, label, x + 22, y, screen.TXT, t.text, false);
     }
 
     /** Маленькая кнопка «сбросить к значению по умолчанию» (появляется плавно). */
-    void resetButton(GuiGraphics g, Theme t, Object key, float x, float y, boolean visible, Runnable action) {
+    void resetButton(GuiGraphicsExtractor g, Theme t, Object key, float x, float y, boolean visible, Runnable action) {
         float v = Anim.clamp01(spring(new Key("rs", key), visible ? 1 : 0, 0).to(visible ? 1 : 0).get());
         if (v < 0.01f) return;
         Gfx.pushAlpha(v);

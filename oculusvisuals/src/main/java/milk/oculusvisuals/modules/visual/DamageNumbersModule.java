@@ -14,7 +14,7 @@ import milk.oculusvisuals.core.util.Crits;
 import milk.oculusvisuals.core.util.DamageColors;
 import milk.oculusvisuals.core.util.Targets;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -62,7 +62,7 @@ public class DamageNumbersModule extends Module {
             if (delta < 0 && onlyMine.on() && e != mc().player && !Targets.hitRecently(e.getId(), 1500)) continue;
             boolean crit = delta < 0 && Crits.recent(e.getId());
             boolean kill = delta < 0 && h <= 0.01f;
-            var rnd = mc().level.random;
+            var rnd = mc().level.getRandom();
             synchronized (nums) {
                 nums.add(new Num(e.getX() + (rnd.nextDouble() - 0.5) * 0.5, e.getY() + e.getBbHeight() * 0.8, e.getZ() + (rnd.nextDouble() - 0.5) * 0.5,
                         (rnd.nextDouble() - 0.5) * 0.4, (rnd.nextDouble() - 0.5) * 0.4,
@@ -75,7 +75,7 @@ public class DamageNumbersModule extends Module {
     }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
         List<Num> copy;
         long now = System.currentTimeMillis();
         double dur = duration.get() * 1000;
@@ -85,7 +85,7 @@ public class DamageNumbersModule extends Module {
             if (nums.isEmpty()) return;
             copy = new ArrayList<>(nums);
         }
-        Vec3 cam = mc().gameRenderer.getMainCamera().position();
+        Vec3 cam = mc().gameRenderer.mainCamera().position();
         boolean big = style.is("Крупные");
         for (Num n : copy) {
             float t = (float) ((now - n.start()) / dur);
@@ -109,7 +109,7 @@ public class DamageNumbersModule extends Module {
      * Крупный стиль: число выскакивает с перелётом размера (×1,55), оседает и чуть сжимается к концу; тёмная обводка
      * и тень, криты и добивание наклонены. Размер не зависит от расстояния — читается и издалека.
      */
-    private void drawBig(GuiGraphics g, Num n, String text, float x, float y, float t, float lifeSec) {
+    private void drawBig(GuiGraphicsExtractor g, Num n, String text, float x, float y, float t, float lifeSec) {
         float sec = t * lifeSec;
         float pop = sec < 0.08f ? sec / 0.08f * 1.55f : sec < 0.2f ? 1.55f - (sec - 0.08f) / 0.12f * 0.55f : 1f - (t - 0.18f) * 0.15f;
         float alpha = t > 0.72f ? 1f - (t - 0.72f) / 0.28f : 1f;

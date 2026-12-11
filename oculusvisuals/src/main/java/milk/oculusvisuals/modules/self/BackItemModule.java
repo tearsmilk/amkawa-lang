@@ -98,7 +98,7 @@ public class BackItemModule extends Module implements BodyCosmetic {
         if (state.isEmpty()) return;
         ps.pushPose();
         ps.translate(x, y, z);
-        ps.mulPose(Axis.ZP.rotationDegrees(roll));
+        ps.rotate(Axis.ZP.rotationDegrees(roll));
         ps.scale(s, s, s);
         state.submit(ps, ctx.collector(), ctx.packedLight(), OverlayTexture.NO_OVERLAY, ctx.state().outlineColor);
         ps.popPose();

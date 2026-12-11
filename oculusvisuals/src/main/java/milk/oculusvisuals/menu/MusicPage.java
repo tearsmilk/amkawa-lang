@@ -17,12 +17,12 @@ import milk.oculusvisuals.music.model.MusicTrack;
 import milk.oculusvisuals.music.model.PlaybackType;
 import milk.oculusvisuals.music.model.Source;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
+import milk.oculusvisuals.core.util.Keys;
 
 import java.util.HashMap;
 import java.util.List;
@@ -74,11 +74,11 @@ final class MusicPage {
     // ===================================================================================================== ввод
     boolean keyPressed(KeyEvent e) {
         if (!focused) return false;
-        boolean mod = (e.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0;
-        if (mod && e.key() == GLFW.GLFW_KEY_A) { url.clear(); return true; }
+        boolean mod = (e.modifiers() & (Keys.MOD_CONTROL | Keys.MOD_SUPER)) != 0;
+        if (mod && e.key() == Keys.A) { url.clear(); return true; }
         switch (e.key()) {
-            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> submit();
-            case GLFW.GLFW_KEY_ESCAPE -> focused = false;
+            case Keys.ENTER, Keys.KP_ENTER -> submit();
+            case Keys.ESCAPE -> focused = false;
             default -> Widgets.editKey(url, e);
         }
         return true;
@@ -127,7 +127,7 @@ final class MusicPage {
 
     // ===================================================================================================== шапка
     /** Поле ссылки + стрелка + значки платформ + «•••» (настройки музыки). */
-    void drawLinkBar(GuiGraphics g, Theme t, int x, int y, int w, int h) {
+    void drawLinkBar(GuiGraphicsExtractor g, Theme t, int x, int y, int w, int h) {
         tick(t);
         int icons = 4 * (h + 8);
         int fw = w - icons - 4;
@@ -158,7 +158,7 @@ final class MusicPage {
         ui.iconButton(g, t, "more", Icon.MORE, mx, y, s, s, true, showSettings, () -> { showSettings = !showSettings; showMore = false; MenuState.page = MenuState.Page.MUSIC; });
     }
 
-    private void platformIcon(GuiGraphics g, Theme t, String id, int x, int y, int s, Source src) {
+    private void platformIcon(GuiGraphicsExtractor g, Theme t, String id, int x, int y, int s, Source src) {
         float hv = ui.hover(id, x, y, s, s), pv = ui.press(id, x, y, s, s);
         int cx = x + s / 2, cy = y + s / 2, r = s / 2;
         ui.pushPress(g, x, y, s, s, pv);
@@ -194,7 +194,7 @@ final class MusicPage {
     }
 
     // ===================================================================================================== раздел
-    void draw(GuiGraphics g, Theme t, int x0, int y0, int w, int h) {
+    void draw(GuiGraphicsExtractor g, Theme t, int x0, int y0, int w, int h) {
         X0 = x0; Y0 = y0; W = w; H = h;
         tick(t);
         appear.to(1f);
@@ -212,7 +212,7 @@ final class MusicPage {
     }
 
     /** Левая часть: большая обложка с сердечком, свечением и визуализатором под ней. */
-    private void stage(GuiGraphics g, Theme t, MusicTrack track, float a) {
+    private void stage(GuiGraphicsExtractor g, Theme t, MusicTrack track, float a) {
         int lw = W - LIST_W - PAD;
         int cs = Math.max(140, Math.min(lw - 80, H - 96));
         int cx = X0 + (lw - cs) / 2, cy = Y0 + 12;
@@ -284,13 +284,13 @@ final class MusicPage {
         };
     }
 
-    private void cover(GuiGraphics g, Identifier tex, int x, int y, int size, float alpha, float scale) {
+    private void cover(GuiGraphicsExtractor g, Identifier tex, int x, int y, int size, float alpha, float scale) {
         if (alpha <= 0.01f) return;
         int s = Math.round(size * scale), ox = x + (size - s) / 2, oy = y + (size - s) / 2;
         g.blit(RenderPipelines.GUI_TEXTURED, tex, ox, oy, 0, 0, s, s, 256, 256, 256, 256, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(255 * alpha)));
     }
 
-    private void platformBadge(GuiGraphics g, Theme t, Source s, int x, int y) {
+    private void platformBadge(GuiGraphicsExtractor g, Theme t, Source s, int x, int y) {
         int tw = (int) (Render2D.width(s.title) * screen.SMALL);
         int w = tw + 24, h = 20;
         Render2D.roundedRect(g, x, y, w, h, 10, ColorUtil.withAlpha(0xFF000000, 140));
@@ -309,12 +309,12 @@ final class MusicPage {
     private static int heartColor(Theme t) { return t.glass() ? 0xFFFF5C8A : t.text; }
 
     /** Сердечко: заливка, если трек в избранном, иначе контур. */
-    static void heartIcon(GuiGraphics g, float cx, float cy, float size, boolean filled, int color) {
+    static void heartIcon(GuiGraphicsExtractor g, float cx, float cy, float size, boolean filled, int color) {
         Icons.draw(g, filled ? Icon.HEART_FILL : Icon.HEART, cx, cy, size, 1.8f, color);
     }
 
     // ===================================================================================================== плейлист
-    private void queuePanel(GuiGraphics g, Theme t, float a) {
+    private void queuePanel(GuiGraphicsExtractor g, Theme t, float a) {
         int x = X0 + W - LIST_W, y = Y0 + 4, w = LIST_W, h = H - 8;
         Render2D.roundedRect(g, x, y, w, h, 20, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(14 * a)));
         Render2D.roundedOutline(g, x, y, w, h, 20, ColorUtil.withAlpha(t.border, Math.round(255 * a)));
@@ -381,7 +381,7 @@ final class MusicPage {
         ui.scrollbar(g, t, "queue", x + w - 7, top + 4, bottom - top - 8, sc, queueMax, v -> queueScroll.snap((float) v));
     }
 
-    private void row(GuiGraphics g, Theme t, MusicTrack tr, int i, int x, int y, int w, int h, float a, int top, int bottom) {
+    private void row(GuiGraphicsExtractor g, Theme t, MusicTrack tr, int i, int x, int y, int w, int h, float a, int top, int bottom) {
         boolean cur = i == player.index();
         boolean visible = y + h > top && y < bottom;
         float hv = visible && screen.mouseY >= top && screen.mouseY < bottom ? hover("row" + i, x, y, w, h) : 0;
@@ -428,7 +428,7 @@ final class MusicPage {
         }
     }
 
-    private void miniEq(GuiGraphics g, int x, int y, int color, int alpha) {
+    private void miniEq(GuiGraphicsExtractor g, int x, int y, int color, int alpha) {
         for (int i = 0; i < 3; i++) {
             float v = 0.35f + 0.65f * (float) Math.abs(Math.sin(time * (5 + i * 2.3) + i));
             int bh = Math.max(2, Math.round(12 * v));
@@ -437,7 +437,7 @@ final class MusicPage {
     }
 
     /** Меню «•••» плейлиста. */
-    private void moreMenu(GuiGraphics g, Theme t, float s) {
+    private void moreMenu(GuiGraphicsExtractor g, Theme t, float s) {
         int w = 200, ih = 28;
         String[] items = {"Избранное", "Мои треки", "Настройки музыки", "Очистить очередь"};
         Icon[] icons = {Icon.HEART, Icon.FOLDER, Icon.GEAR, Icon.TRASH};
@@ -466,7 +466,7 @@ final class MusicPage {
     }
 
     // ===================================================================================================== нижний плеер
-    void drawPlayerBar(GuiGraphics g, Theme t, int x, int y, int w, int h) {
+    void drawPlayerBar(GuiGraphicsExtractor g, Theme t, int x, int y, int w, int h) {
         tick(t);
         MusicTrack track = player.display();
         ui.divider(g, t, x + 18, y, w - 36);
@@ -549,7 +549,7 @@ final class MusicPage {
     }
 
     // --- настройки ---------------------------------------------------------------------------------------
-    private void settingsPopup(GuiGraphics g, Theme t, float s) {
+    private void settingsPopup(GuiGraphicsExtractor g, Theme t, float s) {
         int w = 330, h = Math.min(430, H - 8), x = X0 + W - w - 8, y = Y0 + 4 + Math.round((1 - s) * 10);
         int a = Math.round(255 * s);
         // клик мимо — закрыть
@@ -585,7 +585,7 @@ final class MusicPage {
     }
 
     /** Подложка всплывающего окна: тёмное стекло с бликом и тенью, появляется с лёгким сдвигом. */
-    private void popupBg(GuiGraphics g, Theme t, int x, int y, int w, int h, float s) {
+    private void popupBg(GuiGraphicsExtractor g, Theme t, int x, int y, int w, int h, float s) {
         int a = Math.round(255 * s);
         Gfx.shadow(g, x, y + 6, w, h, 16, 18, ColorUtil.withAlpha(0xFF000000, Math.round(130 * s)));
         Gfx.gradient(g, x, y, w, h, 16, ColorUtil.withAlpha(0xFF2E2E34, Math.min(246, a)), ColorUtil.withAlpha(0xFF2A2A30, Math.min(246, a)),
@@ -594,7 +594,7 @@ final class MusicPage {
         Gfx.outline(g, x, y, w, h, 16, 1f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(60 * s)));
     }
 
-    private int toggle(GuiGraphics g, Theme t, String label, int x, int y, int w, boolean on, java.util.function.Consumer<Boolean> set, int a) {
+    private int toggle(GuiGraphicsExtractor g, Theme t, String label, int x, int y, int w, boolean on, java.util.function.Consumer<Boolean> set, int a) {
         Render2D.textCrisp(g, Render2D.trim(label, (int) ((w - 80) / screen.SMALL)), x + 16, y + 6, screen.SMALL, ColorUtil.withAlpha(t.text, a), false);
         Gfx.pushAlpha(a / 255f);
         ui.toggle(g, t, "msw" + label, x + w - 16 - 34, y + 2, 34, 18, on, x + 10, y, w - 20, 22);
@@ -603,7 +603,7 @@ final class MusicPage {
         return y + 22;
     }
 
-    private int slider(GuiGraphics g, Theme t, String label, int x, int y, int w, float value, java.util.function.Consumer<Float> set, int a) {
+    private int slider(GuiGraphicsExtractor g, Theme t, String label, int x, int y, int w, float value, java.util.function.Consumer<Float> set, int a) {
         Render2D.textCrisp(g, label, x + 16, y + 6, screen.SMALL, ColorUtil.withAlpha(t.text, a), false);
         String pct = Math.round(value * 100) + "%";
         int sx = x + w - 16 - 140, sw = 104;
@@ -617,7 +617,7 @@ final class MusicPage {
     }
 
     /** Выбор из списка: выпадающий список (popover); без вариантов — просто текст. */
-    private int choice(GuiGraphics g, Theme t, String label, int x, int y, int w, String value, List<String> options,
+    private int choice(GuiGraphicsExtractor g, Theme t, String label, int x, int y, int w, String value, List<String> options,
                        java.util.function.Consumer<String> set, int a) {
         Render2D.textCrisp(g, label, x + 16, y + 6, screen.SMALL, ColorUtil.withAlpha(t.text, a), false);
         String shown = Render2D.trim(value, (int) (150 / screen.SMALL));

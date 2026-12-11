@@ -10,7 +10,7 @@ import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.core.util.Friends;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 

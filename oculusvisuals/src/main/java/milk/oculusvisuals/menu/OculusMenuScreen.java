@@ -19,13 +19,13 @@ import milk.oculusvisuals.core.util.Anim;
 import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.core.util.Friends;
 import milk.oculusvisuals.modules.client.ThemeModule;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import milk.oculusvisuals.core.util.Keys;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -110,21 +110,21 @@ public class OculusMenuScreen extends Screen {
     private float crisp(float design) { return Render2D.crispScale(design * scale) / scale; }
 
     // --- отрисовка ----------------------------------------------------------------------------------
-    // Ваниль размывает фон один раз за кадр внутри renderBackground (второй вызов blurBeforeThisStratum —
+    // Ваниль размывает фон один раз за кадр внутри extractBackground (второй вызов blurBeforeThisStratum —
     // IllegalStateException «Can only blur once per frame»), поэтому размытие только здесь, без градиента ванили.
     @Override
-    public void renderBackground(GuiGraphics g, int mx, int my, float partial) {
+    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float partial) {
         ThemeModule theme = ModuleRegistry.get(ThemeModule.class);
         if (theme.blur() && minecraft.level != null) g.blurBeforeThisStratum();
     }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
         Gfx.reset();
         Theme t = ThemeManager.current();
         ThemeModule theme = ModuleRegistry.get(ThemeModule.class);
         float a = open.get();
-        if (closing && a < 0.02f) { minecraft.setScreen(parent); return; }
+        if (closing && a < 0.02f) { minecraft.gui.setScreen(parent); return; }
         g.fill(0, 0, width, height, ColorUtil.argb(Math.round(theme.dim() * a), 0, 0, 0));
 
         hits.clear();
@@ -165,7 +165,7 @@ public class OculusMenuScreen extends Screen {
     private double bubbleTime;
 
     /** Стеклянное окно: полупрозрачная заливка поверх размытого мира, мягкие блики, светлая кромка. */
-    private void drawWindow(GuiGraphics g, Theme t, int fade) {
+    private void drawWindow(GuiGraphicsExtractor g, Theme t, int fade) {
         Gfx.shadow(g, 0, 8, DESIGN_W, DESIGN_H, RADIUS, 28, ColorUtil.argb(Math.min(fade, 140), 0, 0, 0));
         int bg = withA(t.background, Math.min(fade, ColorUtil.alpha(t.background)));
         if (t.glass()) {
@@ -194,7 +194,7 @@ public class OculusMenuScreen extends Screen {
 
 
     /** Стеклянная панель: заливка белым 4–6 %, светлая кромка, едва заметный блик сверху. */
-    void glassPanel(GuiGraphics g, Theme t, float x, float y, float w, float h, float r, float hover) {
+    void glassPanel(GuiGraphicsExtractor g, Theme t, float x, float y, float w, float h, float r, float hover) {
         if (!t.glass()) {
             Gfx.rect(g, x, y, w, h, r, ColorUtil.lerp(t.panel, t.panelAlt, hover));
             Gfx.outline(g, x, y, w, h, r, 1f, t.border);
@@ -210,7 +210,7 @@ public class OculusMenuScreen extends Screen {
     // --- шапка: логотип-кубик, поле (поиск модулей или ссылка на музыку), свернуть / развернуть / закрыть --------
     private boolean maximized;
 
-    private void drawHeader(GuiGraphics g, Theme t) {
+    private void drawHeader(GuiGraphicsExtractor g, Theme t) {
         int lx = 24, ly = 14;
         cube(g, lx + 19, ly + 20, 15, t);
         Render2D.textCrisp(g, "OculusVisuals", lx + 46, ly + 6, TXT * 1.35f, t.text, false);
@@ -246,7 +246,7 @@ public class OculusMenuScreen extends Screen {
     }
 
     /** Параллелограмм: единичный квадрат в осях (ax, ay) от точки (ox, oy). */
-    private static void face(GuiGraphics g, float ox, float oy, float axx, float axy, float ayx, float ayy, int color) {
+    private static void face(GuiGraphicsExtractor g, float ox, float oy, float axx, float axy, float ayx, float ayy, int color) {
         var pose = g.pose();
         pose.pushMatrix();
         pose.mul(new org.joml.Matrix3x2f(axx, axy, ayx, ayy, ox, oy));
@@ -255,7 +255,7 @@ public class OculusMenuScreen extends Screen {
     }
 
     /** Изометрический кубик-логотип: три грани разной яркости. */
-    private void cube(GuiGraphics g, float cx, float cy, float s, Theme t) {
+    private void cube(GuiGraphicsExtractor g, float cx, float cy, float s, Theme t) {
         int top = 0xFFF4F4F7, left = 0xFFB9B9C2, right = 0xFF7E7E88;
         if (!t.glass()) { top = ColorUtil.lerp(t.accent, 0xFFFFFFFF, 0.4f); left = t.accent; right = ColorUtil.darker(t.accent, 0.7f); }
         face(g, cx, cy - s, s, s / 2, -s, s / 2, top);          // верх: от верхней вершины к правой и левой
@@ -270,7 +270,7 @@ public class OculusMenuScreen extends Screen {
     private float pillTargetY, pillTargetH;
     private boolean pillSeen;
 
-    private void drawSidebar(GuiGraphics g, Theme t) {
+    private void drawSidebar(GuiGraphicsExtractor g, Theme t) {
         int x = 14, w = SIDE_W - 14 - 26, ih = 38, y = HEADER_H + 8;
         float pa = Anim.clamp01(pillA.get()), py = pillY.get(), ph = pillH.get();
         if (pa > 0.01f) {
@@ -294,7 +294,7 @@ public class OculusMenuScreen extends Screen {
         y += 10;
         y = sideItem(g, t, "sfriends", Icon.USERS, "Друзья", x, y, w, 32, MenuState.page == MenuState.Page.FRIENDS, () -> MenuState.page = MenuState.Page.FRIENDS);
         y = sideItem(g, t, "sprof", Icon.FOLDER, "Профили", x, y, w, 32, MenuState.page == MenuState.Page.PROFILES, () -> MenuState.page = MenuState.Page.PROFILES);
-        sideItem(g, t, "shud", Icon.PENCIL, "Редактор HUD", x, y, w, 32, false, () -> minecraft.setScreen(new HudEditorScreen(this)));
+        sideItem(g, t, "shud", Icon.PENCIL, "Редактор HUD", x, y, w, 32, false, () -> minecraft.gui.setScreen(new HudEditorScreen(this)));
         if (pillSeen) {
             if (pillY.target() < 0) { pillY.snap(pillTargetY); pillH.snap(pillTargetH); }
             pillY.to(pillTargetY);
@@ -303,7 +303,7 @@ public class OculusMenuScreen extends Screen {
         } else pillA.to(0f);
     }
 
-    private int sideItem(GuiGraphics g, Theme t, String id, Icon icon, String label, int x, int y, int w, int h, boolean sel, Runnable action) {
+    private int sideItem(GuiGraphicsExtractor g, Theme t, String id, Icon icon, String label, int x, int y, int w, int h, boolean sel, Runnable action) {
         float hv = ui.hover(id, x, y, w, h), pr = ui.press(id, x, y, w, h);
         float sp = Anim.clamp01(ui.spring(id + "sel", sel ? 1 : 0, 0).to(sel ? 1 : 0).get());
         if (sel) { pillSeen = true; pillTargetY = y; pillTargetH = h; }
@@ -318,7 +318,7 @@ public class OculusMenuScreen extends Screen {
     }
 
     /** Гладкая линия со скруглёнными концами (шейдер фигур). */
-    static void line(GuiGraphics g, float x1, float y1, float x2, float y2, float thick, int color) {
+    static void line(GuiGraphicsExtractor g, float x1, float y1, float x2, float y2, float thick, int color) {
         Gfx.line(g, x1, y1, x2, y2, thick, color);
     }
 
@@ -360,7 +360,7 @@ public class OculusMenuScreen extends Screen {
         };
     }
 
-    private void drawGrid(GuiGraphics g, Theme t) {
+    private void drawGrid(GuiGraphicsExtractor g, Theme t) {
         List<Module> mods = visibleModules();
         int px = CX0, py = CY0 + 2, pw = CX1 - CX0 - RIGHT_W - 16, ph = CY1 - py;
         glassPanel(g, t, px, py, pw, ph, 22, 0);
@@ -420,7 +420,7 @@ public class OculusMenuScreen extends Screen {
             final Module mod = m;
             hits.add(new Hit(x + w - 74, y, 74, rowH, b -> mod.toggle(), null, null, null));
             hits.add(new Hit(x, y, w - 74, rowH, b -> {
-                if (b == GLFW.GLFW_MOUSE_BUTTON_RIGHT) mod.toggle();
+                if (b == Keys.MOUSE_RIGHT) mod.toggle();
                 else { MenuState.selected = mod; settingsScroll.snap(0); }
             }, null, null, null));
         }
@@ -435,7 +435,7 @@ public class OculusMenuScreen extends Screen {
     // --- правая панель: предпросмотр, стиль интерфейса, цвет акцента ----------------------------------------
     private static final int[] ACCENTS = {0, 0xFF8B5CF6, 0xFFEC4899, 0xFF60A5FA, 0xFF34D399, 0xFFF59E0B};
 
-    private void drawStylePanel(GuiGraphics g, Theme t, int x, int y, int w, int h) {
+    private void drawStylePanel(GuiGraphicsExtractor g, Theme t, int x, int y, int w, int h) {
         glassPanel(g, t, x, y, w, h, 22, 0);
         ThemeModule tm = ModuleRegistry.get(ThemeModule.class);
         // предпросмотр: уменьшенное окно в текущей теме, клик — редактор HUD
@@ -451,7 +451,7 @@ public class OculusMenuScreen extends Screen {
         Render2D.textCrisp(g, "Редактор HUD", cx + 40, cy + ch - 18 - 4.5f * SMALL, SMALL, t.text, false);
         Icons.draw(g, Icon.ARROW_RIGHT, cx + cw - 20 + 3 * hp, cy + ch - 18, 11, ColorUtil.withAlpha(t.text, Math.round(120 + 135 * hp)));
         ui.pop(g);
-        hits.add(new Hit(cx, cy, cw, ch, b -> minecraft.setScreen(new HudEditorScreen(this)), null, null, null));
+        hits.add(new Hit(cx, cy, cw, ch, b -> minecraft.gui.setScreen(new HudEditorScreen(this)), null, null, null));
 
         // стиль интерфейса
         int sy = cy + ch + 18;
@@ -511,7 +511,7 @@ public class OculusMenuScreen extends Screen {
     }
 
     /** Миниатюра окна меню в текущей теме (для предпросмотра). */
-    private void miniWindow(GuiGraphics g, Theme t, float x, float y, float w, float h) {
+    private void miniWindow(GuiGraphicsExtractor g, Theme t, float x, float y, float w, float h) {
         Gfx.rect(g, x, y, w, h, 10, ColorUtil.withAlpha(t.background, 220));
         Gfx.outline(g, x, y, w, h, 10, 1f, 0x30FFFFFF);
         float sw = w * 0.26f;
@@ -525,7 +525,7 @@ public class OculusMenuScreen extends Screen {
 
 
     /** Настройки модуля — на месте списка, с кнопкой «назад». */
-    private void drawModulePage(GuiGraphics g, Theme t) {
+    private void drawModulePage(GuiGraphicsExtractor g, Theme t) {
         Module m = MenuState.selected;
         int top = CY0 + 2, bottom = CY1;
         float bw = Render2D.widthF("Назад") * TXT + 40;
@@ -540,7 +540,7 @@ public class OculusMenuScreen extends Screen {
     }
 
     // --- настройки ---------------------------------------------------------------------------------
-    private void drawSettings(GuiGraphics g, Theme t, Module m, int x0, int w, int top, int bottom) {
+    private void drawSettings(GuiGraphicsExtractor g, Theme t, Module m, int x0, int w, int top, int bottom) {
         int cw = w - PAD * 2;
         float sc = settingsScroll.get();
         Render2D.scissor(g, x0, top, w, bottom - top);
@@ -560,7 +560,7 @@ public class OculusMenuScreen extends Screen {
         y += 12;
         // клавиша и скрытие
         y = drawKeybind(g, t, m.bind, m, x0 + PAD, y, cw);
-        if (m instanceof HudModule) y = drawButtonRow(g, t, "Позиция на экране", "Редактор HUD", Icon.PENCIL, x0 + PAD, y, cw, Widgets.Kind.GLASS, () -> minecraft.setScreen(new HudEditorScreen(this)));
+        if (m instanceof HudModule) y = drawButtonRow(g, t, "Позиция на экране", "Редактор HUD", Icon.PENCIL, x0 + PAD, y, cw, Widgets.Kind.GLASS, () -> minecraft.gui.setScreen(new HudEditorScreen(this)));
         y = drawBoolean(g, t, m.hideInList, x0 + PAD, y, cw);
         y += 4;
         ui.divider(g, t, x0 + PAD, y, cw);
@@ -575,7 +575,7 @@ public class OculusMenuScreen extends Screen {
         ui.scrollbar(g, t, "settings", x0 + w - 4, top + 4, bottom - top - 8, sc, settingsMax, v -> settingsScroll.snap((float) v));
     }
 
-    private int drawSettingList(GuiGraphics g, Theme t, List<Setting<?>> list, int x, int y, int w) {
+    private int drawSettingList(GuiGraphicsExtractor g, Theme t, List<Setting<?>> list, int x, int y, int w) {
         for (Setting<?> s : list) {
             if (!s.isVisible()) continue;
             if (s instanceof BooleanSetting b) y = drawBoolean(g, t, b, x, y, w);
@@ -591,19 +591,19 @@ public class OculusMenuScreen extends Screen {
     }
 
     /** Подпись настройки (название и описание), room — сколько места по ширине. */
-    private int label(GuiGraphics g, Theme t, Setting<?> s, int x, int y, float room) {
+    private int label(GuiGraphicsExtractor g, Theme t, Setting<?> s, int x, int y, float room) {
         Render2D.textCrisp(g, Render2D.trim(s.name(), (int) (room / TXT)), x, y + 6, TXT, t.text, false);
         if (!s.description().isBlank()) Render2D.textCrisp(g, Render2D.trim(s.description(), (int) (room / SMALL)), x, y + 21, SMALL, t.textMuted, false);
         return s.description().isBlank() ? 32 : 42;
     }
 
     /** Подсветка строки настройки при наведении — видно, к чему относится контрол справа. */
-    private void rowHover(GuiGraphics g, Theme t, Object key, int x, int y, int w, int h) {
+    private void rowHover(GuiGraphicsExtractor g, Theme t, Object key, int x, int y, int w, int h) {
         float hv = ui.hover(key, x - 8, y, w + 16, h);
         if (hv > 0.01f) Gfx.rect(g, x - 8, y, w + 16, h, 12, ColorUtil.withAlpha(t.glass() ? 0xFFFFFFFF : t.text, Math.round(8 * hv)));
     }
 
-    private int drawBoolean(GuiGraphics g, Theme t, BooleanSetting b, int x, int y, int w) {
+    private int drawBoolean(GuiGraphicsExtractor g, Theme t, BooleanSetting b, int x, int y, int w) {
         int h = b.description().isBlank() ? 32 : 42;
         rowHover(g, t, b, x, y, w, h);
         label(g, t, b, x, y, w - 70);
@@ -612,7 +612,7 @@ public class OculusMenuScreen extends Screen {
         return y + h;
     }
 
-    private int drawNumber(GuiGraphics g, Theme t, NumberSetting n, int x, int y, int w) {
+    private int drawNumber(GuiGraphicsExtractor g, Theme t, NumberSetting n, int x, int y, int w) {
         boolean desc = !n.description().isBlank();
         int h = desc ? 58 : 48;
         rowHover(g, t, n, x, y, w, h);
@@ -632,7 +632,7 @@ public class OculusMenuScreen extends Screen {
         return y + h;
     }
 
-    private int drawColor(GuiGraphics g, Theme t, ColorSetting c, int x, int y, int w) {
+    private int drawColor(GuiGraphicsExtractor g, Theme t, ColorSetting c, int x, int y, int w) {
         int h = c.description().isBlank() ? 32 : 42;
         rowHover(g, t, c, x, y, w, h);
         label(g, t, c, x, y, w - 120);
@@ -730,7 +730,7 @@ public class OculusMenuScreen extends Screen {
     private void toggleColor(ColorSetting c) { if (!expandedColors.remove(c)) expandedColors.add(c); }
 
     /** Шахматка под прозрачными цветами. */
-    private static void checker(GuiGraphics g, float x, float y, float w, float h, float r) {
+    private static void checker(GuiGraphicsExtractor g, float x, float y, float w, float h, float r) {
         Gfx.rect(g, x, y, w, h, r, 0xFFE8E8EC);
         Gfx.pushClip(g, x, y, w, h, r, 0, 0);
         float s = 5;
@@ -741,7 +741,7 @@ public class OculusMenuScreen extends Screen {
     }
 
     /** Выбор варианта: до 4 коротких — сегменты, иначе — выпадающий список. */
-    private int drawSelect(GuiGraphics g, Theme t, SelectSetting s, int x, int y, int w) {
+    private int drawSelect(GuiGraphicsExtractor g, Theme t, SelectSetting s, int x, int y, int w) {
         int h = s.description().isBlank() ? 34 : 42;
         rowHover(g, t, s, x, y, w, h);
         float segW = Math.min(w * 0.55f, s.options().size() * 96f);
@@ -755,7 +755,7 @@ public class OculusMenuScreen extends Screen {
         return y + h + 2;
     }
 
-    private int drawMultiSelect(GuiGraphics g, Theme t, MultiSelectSetting s, int x, int y, int w) {
+    private int drawMultiSelect(GuiGraphicsExtractor g, Theme t, MultiSelectSetting s, int x, int y, int w) {
         Render2D.textCrisp(g, s.name(), x, y + 6, TXT, t.text, false);
         int yy = y + 24;
         if (!s.description().isBlank()) { Render2D.textCrisp(g, s.description(), x, y + 21, SMALL, t.textMuted, false); yy += 14; }
@@ -779,7 +779,7 @@ public class OculusMenuScreen extends Screen {
         return yy + 34;
     }
 
-    private int drawKeybind(GuiGraphics g, Theme t, KeybindSetting k, Module owner, int x, int y, int w) {
+    private int drawKeybind(GuiGraphicsExtractor g, Theme t, KeybindSetting k, Module owner, int x, int y, int w) {
         int h = k.description().isBlank() ? 32 : 42;
         rowHover(g, t, k, x, y, w, h);
         boolean waiting = binding == k;
@@ -800,13 +800,13 @@ public class OculusMenuScreen extends Screen {
         Render2D.textCrisp(g, txt, bx + 28, by + bh / 2 - 4.5f * SMALL, SMALL, waiting ? t.onAccent() : k.isBound() ? t.text : t.textMuted, false);
         ui.pop(g);
         hits.add(new Hit(Math.round(bx), Math.round(by), Math.round(bw), Math.round(bh), b -> {
-            if (b == GLFW.GLFW_MOUSE_BUTTON_RIGHT) { k.set(KeybindSetting.NONE); ConfigManager.markDirty(); binding = null; }
+            if (b == Keys.MOUSE_RIGHT) { k.set(KeybindSetting.NONE); ConfigManager.markDirty(); binding = null; }
             else { binding = k; focused = null; }
         }, null, null, null));
         return y + h;
     }
 
-    private int drawText(GuiGraphics g, Theme t, TextSetting s, int x, int y, int w) {
+    private int drawText(GuiGraphicsExtractor g, Theme t, TextSetting s, int x, int y, int w) {
         Render2D.textCrisp(g, s.name(), x, y + 6, TXT, t.text, false);
         int yy = y + 24;
         if (!s.description().isBlank()) { Render2D.textCrisp(g, s.description(), x, y + 21, SMALL, t.textMuted, false); yy += 14; }
@@ -815,7 +815,7 @@ public class OculusMenuScreen extends Screen {
         return yy + 38;
     }
 
-    private int drawGroup(GuiGraphics g, Theme t, GroupSetting gr, int x, int y, int w) {
+    private int drawGroup(GuiGraphicsExtractor g, Theme t, GroupSetting gr, int x, int y, int w) {
         float hv = ui.hover(gr, x, y, w, 32), pr = ui.press(gr, x, y, w, 32);
         float ex = Anim.clamp01(ui.spring(gr, gr.expanded() ? 1 : 0, 1).to(gr.expanded() ? 1 : 0).get());
         ui.pushPress(g, x, y, w, 32, pr * 0.5f);
@@ -837,7 +837,7 @@ public class OculusMenuScreen extends Screen {
         return y + 4;
     }
 
-    private int drawButtonRow(GuiGraphics g, Theme t, String label, String button, Icon icon, int x, int y, int w, Widgets.Kind kind, Runnable action) {
+    private int drawButtonRow(GuiGraphicsExtractor g, Theme t, String label, String button, Icon icon, int x, int y, int w, Widgets.Kind kind, Runnable action) {
         Render2D.textCrisp(g, label, x, y + 9, TXT, t.text, false);
         float bw = ui.buttonWidth(button, icon);
         ui.button(g, t, "btn" + label, button, icon, x + w - bw, y + 2, bw, 28, kind, action);
@@ -845,7 +845,7 @@ public class OculusMenuScreen extends Screen {
     }
 
     // --- друзья / профили ------------------------------------------------------------------------------
-    private void drawFriends(GuiGraphics g, Theme t) {
+    private void drawFriends(GuiGraphicsExtractor g, Theme t) {
         int x0 = CX0, w = CX1 - CX0;
         Render2D.textCrisp(g, "Друзья", x0, CY0 + 4, HEAD, t.text, false);
         Render2D.textCrisp(g, "Друзья подсвечиваются отдельным цветом в HUD и визуалах. Ник без учёта регистра.", x0, CY0 + 30, SMALL, t.textMuted, false);
@@ -896,7 +896,7 @@ public class OculusMenuScreen extends Screen {
         if (Friends.add(friendField.text())) friendField.e.clear();
     }
 
-    private void drawProfiles(GuiGraphics g, Theme t) {
+    private void drawProfiles(GuiGraphicsExtractor g, Theme t) {
         int x0 = CX0, w = CX1 - CX0;
         Render2D.textCrisp(g, "Профили", x0, CY0 + 4, HEAD, t.text, false);
         Render2D.textCrisp(g, "Файлы config/oculusvisuals/profiles/<имя>.json. Текущий: " + ConfigManager.profile(), x0, CY0 + 30, SMALL, t.textMuted, false);
@@ -954,14 +954,14 @@ public class OculusMenuScreen extends Screen {
         double px = (e.x() - ox) / scale, py = (e.y() - oy) / scale;
         mouseX = px;
         mouseY = py;
-        if (e.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) { mouseDown = true; pressX = px; pressY = py; }
+        if (e.button() == Keys.MOUSE_LEFT) { mouseDown = true; pressX = px; pressY = py; }
         if (binding != null) {
-            if (e.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (e.button() != Keys.MOUSE_LEFT) {
                 binding.set(KeybindSetting.ofMouse(e.button()));
                 ConfigManager.markDirty();
             }
             binding = null;
-            if (e.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
+            if (e.button() != Keys.MOUSE_LEFT) return true;
         }
         TextField prevFocus = focused;
         focused = null;
@@ -969,7 +969,7 @@ public class OculusMenuScreen extends Screen {
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (!h.contains(px, py)) continue;
-            if (h.onDrag != null && e.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) { active = h; h.onDrag.accept(new double[]{px, py}); commitField(prevFocus); return true; }
+            if (h.onDrag != null && e.button() == Keys.MOUSE_LEFT) { active = h; h.onDrag.accept(new double[]{px, py}); commitField(prevFocus); return true; }
             if (h.onClick != null) { h.onClick.accept(e.button()); commitField(prevFocus); return true; }
         }
         commitField(prevFocus);
@@ -992,7 +992,7 @@ public class OculusMenuScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent e) {
-        if (e.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) mouseDown = false;
+        if (e.button() == Keys.MOUSE_LEFT) mouseDown = false;
         if (active != null) { if (active.onRelease != null) active.onRelease.run(); active = null; return true; }
         return false;
     }
@@ -1010,29 +1010,29 @@ public class OculusMenuScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent e) {
         if (binding != null) {
-            if (e.key() == GLFW.GLFW_KEY_ESCAPE || e.key() == GLFW.GLFW_KEY_BACKSPACE || e.key() == GLFW.GLFW_KEY_DELETE) binding.set(KeybindSetting.NONE);
+            if (e.key() == Keys.ESCAPE || e.key() == Keys.BACKSPACE || e.key() == Keys.DELETE) binding.set(KeybindSetting.NONE);
             else binding.set(e.key());
             ConfigManager.markDirty();
             binding = null;
             return true;
         }
-        if (ui.popoverOpen() && e.key() == GLFW.GLFW_KEY_ESCAPE) { ui.closePopover(); return true; }
+        if (ui.popoverOpen() && e.key() == Keys.ESCAPE) { ui.closePopover(); return true; }
         if (MenuState.page == MenuState.Page.MUSIC && music.keyPressed(e)) return true;
         if (focused != null) {
-            if (e.key() == GLFW.GLFW_KEY_ENTER || e.key() == GLFW.GLFW_KEY_KP_ENTER) {
+            if (e.key() == Keys.ENTER || e.key() == Keys.KP_ENTER) {
                 if (focused == friendField) addFriend();
                 else if (focused == profileField) createProfile();
                 TextField f = focused; focused = null; commitField(f);
                 return true;
             }
-            if (e.key() == GLFW.GLFW_KEY_ESCAPE) { TextField f = focused; focused = null; commitField(f); return true; }
+            if (e.key() == Keys.ESCAPE) { TextField f = focused; focused = null; commitField(f); return true; }
             if (Widgets.editKey(focused.e, e)) {
                 if (focused.setting != null) { focused.setting.set(focused.text()); ConfigManager.markDirty(); }
                 if (focused == search) listScroll.snap(0);
             }
             return true;
         }
-        if (e.key() == GLFW.GLFW_KEY_ESCAPE || isMenuKey(e)) {
+        if (e.key() == Keys.ESCAPE || isMenuKey(e)) {
             onClose();
             return true;
         }

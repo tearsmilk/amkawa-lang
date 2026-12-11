@@ -8,7 +8,7 @@ import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.phys.Vec3;
@@ -72,7 +72,7 @@ public class DamageVignetteModule extends Module {
     }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
         long now = System.currentTimeMillis();
         float dt = lastFrame == 0 ? 0.016f : Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
@@ -105,7 +105,7 @@ public class DamageVignetteModule extends Module {
     }
 
     /** Мягкая полоса по краям экрана: внешний край полосы за экраном, внутрь она растворяется. */
-    static void vignette(GuiGraphics g, float w, float h, int color, float alpha, float depth) {
+    static void vignette(GuiGraphicsExtractor g, float w, float h, int color, float alpha, float depth) {
         if (alpha <= 0.005f || depth <= 1) return;
         int c = ColorUtil.fade(color, alpha);
         Gfx.shape(g, -depth * 0.5f, -depth * 0.5f, w + depth, h + depth, depth, depth, depth, depth, c, c, c, c, depth, depth * 0.9f);

@@ -6,7 +6,7 @@ import milk.oculusvisuals.core.hud.Panels;
 import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.theme.ThemeManager;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -36,14 +36,14 @@ public class TotemPopModule extends HudModule {
         if (p == mc().player && !self.on()) return;
         String name = p.getGameProfile().name();
         int n = pops.merge(name, 1, Integer::sum);
-        if (chat.on() && mc().player != null) mc().gui.getChat().addMessage(Component.literal("§7[§6Nao§7] §f" + name + " §7сломал тотем §f#" + n));
+        if (chat.on() && mc().player != null) mc().gui.hud.getChat().addClientSystemMessage(Component.literal("§7[§6Nao§7] §f" + name + " §7сломал тотем §f#" + n));
         if (notify.on()) Notifications.push("Тотем", name + " — " + n, Notifications.Type.WARNING, 2500);
     }
 
     @Override public void onDisconnect() { pops.clear(); }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         List<Map.Entry<String, Integer>> rows = new ArrayList<>(pops.entrySet());
         if (editor && rows.isEmpty()) rows.add(Map.entry("Игрок", 3));
         rows.sort((a, b) -> b.getValue() - a.getValue());
@@ -53,7 +53,7 @@ public class TotemPopModule extends HudModule {
         if (rows.isEmpty()) return;
         var t = ThemeManager.current();
         if (background.on()) Panels.panel(g, 0, 0, w, h, 0.85f);
-        g.renderItem(new ItemStack(Items.TOTEM_OF_UNDYING), 2, 0);
+        g.item(new ItemStack(Items.TOTEM_OF_UNDYING), 2, 0);
         Render2D.text(g, "Тотемы", 20, 4, t.text);
         int y = 16;
         for (var r : rows) {

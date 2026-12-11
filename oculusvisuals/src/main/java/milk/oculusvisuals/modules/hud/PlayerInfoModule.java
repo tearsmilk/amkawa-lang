@@ -9,8 +9,8 @@ import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.core.util.Anim;
 import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.core.util.TextUtil;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.player.LocalPlayer;
 
 /** Карточка игрока: голова, ник, здоровье, еда, броня, координаты. */
@@ -27,7 +27,7 @@ public class PlayerInfoModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         LocalPlayer p = mc().player;
         int w = 140, h = 44 + (coords.on() ? 11 : 0) + (direction.on() ? 11 : 0) + (speed.on() ? 11 : 0);
         setSize(w, h);
@@ -35,7 +35,7 @@ public class PlayerInfoModule extends HudModule {
         var t = ThemeManager.current();
         if (p != null) {
             var skin = p.getSkin();
-            PlayerFaceRenderer.draw(g, skin, 5, 5, 20);
+            PlayerFaceExtractor.extractRenderState(g, skin, 5, 5, 20);
         } else Render2D.roundedRect(g, 5, 5, 20, 20, 3, t.border);
         String name = p == null ? "Игрок" : p.getGameProfile().name();
         Render2D.text(g, name, 30, 5, t.text);

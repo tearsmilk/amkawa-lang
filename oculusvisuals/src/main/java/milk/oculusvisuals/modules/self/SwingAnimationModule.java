@@ -47,39 +47,39 @@ public class SwingAnimationModule extends Module {
         switch (mode.get()) {
             case "Рубящая" -> {
                 ps.translate(i * -0.08f * s1 * k, 0.12f * s1 * k, -0.14f * s2 * k);
-                ps.mulPose(Axis.XP.rotationDegrees((45f * s1 - 125f * s2 * s2) * k));
-                ps.mulPose(Axis.ZP.rotationDegrees(i * 18f * s1 * k));
+                ps.rotate(Axis.XP.rotationDegrees((45f * s1 - 125f * s2 * s2) * k));
+                ps.rotate(Axis.ZP.rotationDegrees(i * 18f * s1 * k));
             }
             case "Укол" -> {
                 ps.translate(i * -0.06f * s1 * k, 0.06f * s1 * k, -0.55f * s2 * k);
-                ps.mulPose(Axis.XP.rotationDegrees(-18f * s1 * k));
-                ps.mulPose(Axis.YP.rotationDegrees(i * 12f * s1 * k));
+                ps.rotate(Axis.XP.rotationDegrees(-18f * s1 * k));
+                ps.rotate(Axis.YP.rotationDegrees(i * 12f * s1 * k));
             }
             case "Вращение" -> {
                 ps.translate(i * -0.1f * s1 * k, 0.05f * s1 * k, -0.18f * s1 * k);
-                ps.mulPose(Axis.YP.rotationDegrees(i * 360f * f));
-                ps.mulPose(Axis.XP.rotationDegrees(-25f * s1 * k));
+                ps.rotate(Axis.YP.rotationDegrees(i * 360f * f));
+                ps.rotate(Axis.XP.rotationDegrees(-25f * s1 * k));
             }
             case "Вертушка" -> {
                 ps.translate(i * -0.05f * s1 * k, 0.1f * s1 * k, -0.15f * s1 * k);
-                ps.mulPose(Axis.ZP.rotationDegrees(i * -360f * f));
-                ps.mulPose(Axis.XP.rotationDegrees(-35f * s2 * k));
+                ps.rotate(Axis.ZP.rotationDegrees(i * -360f * f));
+                ps.rotate(Axis.XP.rotationDegrees(-35f * s2 * k));
             }
             case "Нырок" -> {
                 ps.translate(i * 0.05f * s1 * k, -0.32f * s1 * k, -0.06f * s2 * k);
-                ps.mulPose(Axis.XP.rotationDegrees(40f * s1 * k - 30f * s2 * s2 * k));
-                ps.mulPose(Axis.ZP.rotationDegrees(i * -15f * s1 * k));
+                ps.rotate(Axis.XP.rotationDegrees(40f * s1 * k - 30f * s2 * s2 * k));
+                ps.rotate(Axis.ZP.rotationDegrees(i * -15f * s1 * k));
             }
             case "Наклон" -> {
                 ps.translate(i * -0.3f * s2 * k, 0.15f * s1 * k, -0.18f * s1 * k);
-                ps.mulPose(Axis.ZP.rotationDegrees(i * 55f * s1 * k));
-                ps.mulPose(Axis.XP.rotationDegrees(-35f * s2 * k));
+                ps.rotate(Axis.ZP.rotationDegrees(i * 55f * s1 * k));
+                ps.rotate(Axis.XP.rotationDegrees(-35f * s2 * k));
             }
             default -> { // «Плавная»
                 ps.translate(i * -0.12f * s2 * k, 0.04f * s1 * k, -0.12f * s2 * k);
-                ps.mulPose(Axis.YP.rotationDegrees(i * 25f * s1 * k));
-                ps.mulPose(Axis.ZP.rotationDegrees(i * -20f * s2 * k));
-                ps.mulPose(Axis.XP.rotationDegrees(-65f * s2 * k));
+                ps.rotate(Axis.YP.rotationDegrees(i * 25f * s1 * k));
+                ps.rotate(Axis.ZP.rotationDegrees(i * -20f * s2 * k));
+                ps.rotate(Axis.XP.rotationDegrees(-65f * s2 * k));
             }
         }
         return true;

@@ -10,7 +10,7 @@ import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.core.util.Anim;
 import milk.oculusvisuals.core.util.ColorUtil;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.ItemStack;
 
 /** Хотбар в стиле клиента: скруглённый фон, плавная рамка выбранного слота, вторая рука и полоса опыта. */
@@ -29,9 +29,9 @@ public class HotBarModule extends Module {
     }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
         var p = mc().player;
-        if (p == null || mc().options.hideGui || p.isSpectator()) return;
+        if (p == null || mc().gui.hud.isHidden() || p.isSpectator()) return;
         var t = ThemeManager.current();
         int cx = g.guiWidth() / 2, bottom = g.guiHeight();
         int w = 182, h = 22, x = cx - 91, y = bottom - h;
@@ -48,16 +48,16 @@ public class HotBarModule extends Module {
             ItemStack st = p.getInventory().getItem(i);
             if (st.isEmpty()) continue;
             int ix = x + 3 + i * 20, iy = y + 3;
-            g.renderItem(st, ix, iy);
-            g.renderItemDecorations(mc().font, st, ix, iy);
+            g.item(st, ix, iy);
+            g.itemDecorations(mc().font, st, ix, iy);
         }
         ItemStack off = p.getOffhandItem();
         if (!off.isEmpty()) {
             int ox = p.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT ? x - 29 : x + w + 7;
             Render2D.roundedRect(g, ox - 3, y, 22, h, 4, ColorUtil.withAlpha(t.panel, a));
             Render2D.roundedOutline(g, ox - 3, y, 22, h, 4, ColorUtil.withAlpha(t.border, a));
-            g.renderItem(off, ox, y + 3);
-            g.renderItemDecorations(mc().font, off, ox, y + 3);
+            g.item(off, ox, y + 3);
+            g.itemDecorations(mc().font, off, ox, y + 3);
         }
         if (xpBar.on() && mc().gameMode != null && mc().gameMode.hasExperience()) {
             Render2D.bar(g, x, y - 5, w, 3, p.experienceProgress, ColorUtil.withAlpha(t.border, a), 0xFF7FD36A);

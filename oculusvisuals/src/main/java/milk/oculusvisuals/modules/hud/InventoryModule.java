@@ -4,7 +4,7 @@ import milk.oculusvisuals.core.hud.HudModule;
 import milk.oculusvisuals.core.hud.Panels;
 import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.BooleanSetting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.ItemStack;
 
 /** Инвентарь 9×3 на экране. */
@@ -18,7 +18,7 @@ public class InventoryModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         var p = mc().player;
         int cell = 18, top = title.on() ? 14 : 4;
         int w = 9 * cell + 8, h = 3 * cell + top + 4;
@@ -35,8 +35,8 @@ public class InventoryModule extends HudModule {
             if (p == null) continue;
             ItemStack st = p.getInventory().getItem(i);
             if (st.isEmpty()) continue;
-            g.renderItem(st, x + 1, y + 1);
-            g.renderItemDecorations(mc().font, st, x + 1, y + 1);
+            g.item(st, x + 1, y + 1);
+            g.itemDecorations(mc().font, st, x + 1, y + 1);
         }
     }
 }

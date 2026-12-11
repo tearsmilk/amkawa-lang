@@ -8,7 +8,7 @@ import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.setting.SelectSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Эффект на руках: свечение по нижним углам экрана, усиливается при взмахе и ударе. */
 public class HandsGlowModule extends Module {
@@ -24,11 +24,11 @@ public class HandsGlowModule extends Module {
     }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
         var p = mc().player;
-        if (p == null || mc().options.hideGui || !mc().options.getCameraType().isFirstPerson()) return;
+        if (p == null || mc().gui.hud.isHidden() || !mc().options.getCameraType().isFirstPerson()) return;
         float partial = delta.getGameTimeDeltaPartialTick(false);
-        float sw = swing.on() ? p.getAttackAnim(partial) : 0f;
+        float sw = swing.on() ? p.getSwingAnimation(partial) : 0f;
         float pulse = style.is("Пульс") ? 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 350.0) : 1f;
         float s = strength.getFloat() * (0.6f + 0.4f * pulse) * (1f + sw * 0.8f);
         int w = g.guiWidth(), h = g.guiHeight();

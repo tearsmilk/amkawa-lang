@@ -7,7 +7,7 @@ import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Нажатые клавиши: WASD, пробел, shift, ЛКМ/ПКМ с подсветкой. */
 public class HotKeysModule extends HudModule {
@@ -37,7 +37,7 @@ public class HotKeysModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         var o = mc().options;
         int k = 20, gap = 2, w = k * 3 + gap * 2, y = 0;
         key(g, o.keyUp, "W", k + gap, 0, k, k, editor);
@@ -61,7 +61,7 @@ public class HotKeysModule extends HudModule {
         setSize(w, y - gap);
     }
 
-    private void key(GuiGraphics g, KeyMapping m, String label, int x, int y, int w, int h, boolean forceOn) {
+    private void key(GuiGraphicsExtractor g, KeyMapping m, String label, int x, int y, int w, int h, boolean forceOn) {
         boolean down = m.isDown() || forceOn;
         int bg = down ? active.color() : ColorUtil.withAlpha(milk.oculusvisuals.core.theme.ThemeManager.current().panel, 200);
         Render2D.roundedRect(g, x, y, w, h, 4, bg);

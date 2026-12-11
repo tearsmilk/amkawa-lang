@@ -8,7 +8,7 @@ import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.KeybindSetting;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.util.ZoomMath;
-import org.lwjgl.glfw.GLFW;
+import milk.oculusvisuals.core.util.Keys;
 
 /**
  * Плавное приближение камеры, пока зажата клавиша (как у OptiFine): кратность меняется колесом мыши,
@@ -16,7 +16,7 @@ import org.lwjgl.glfw.GLFW;
  * мир не подсвечивается и не просвечивается.
  */
 public class ZoomModule extends Module {
-    private final KeybindSetting key = add(new KeybindSetting("Клавиша приближения", "Зажмите, чтобы приблизить", GLFW.GLFW_KEY_C));
+    private final KeybindSetting key = add(new KeybindSetting("Клавиша приближения", "Зажмите, чтобы приблизить", Keys.C));
     private final NumberSetting factor = add(new NumberSetting("Кратность", "Во сколько раз ближе", 4, 1.5, 20, 0.5, "×"));
     private final BooleanSetting scroll = add(new BooleanSetting("Колесо мыши", "Колесо меняет кратность, пока зажата клавиша", true));
     private final NumberSetting smooth = add(new NumberSetting("Скорость анимации", "", 12, 3, 40, 1));
@@ -33,7 +33,7 @@ public class ZoomModule extends Module {
 
     /** Зажата ли клавиша сейчас (в игре, без открытого экрана). */
     public boolean active() {
-        return isEnabled() && mc().screen == null && mc().player != null && OculusVisualsClient.isKeyDown(key.get());
+        return isEnabled() && mc().gui.screen() == null && mc().player != null && OculusVisualsClient.isKeyDown(key.get());
     }
 
     @Override

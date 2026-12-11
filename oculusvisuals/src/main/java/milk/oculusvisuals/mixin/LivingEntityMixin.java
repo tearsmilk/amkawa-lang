@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
-    @Inject(method = "getCurrentSwingDuration", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getModifiedSwingDuration", at = @At("RETURN"), cancellable = true)
     private void oculusvisuals$swingSpeed(CallbackInfoReturnable<Integer> cir) {
         if ((Object) this != Minecraft.getInstance().player) return;
         HandTweaksModule m = ModuleRegistry.get(HandTweaksModule.class);

@@ -20,16 +20,16 @@ import milk.oculusvisuals.modules.world.*;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionResult;
-import org.lwjgl.glfw.GLFW;
+import milk.oculusvisuals.core.util.Keys;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -41,31 +41,33 @@ public final class OculusVisualsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        milk.oculusvisuals.core.render.OvPipelines.init();
         registerModules();
         ConfigManager.init(FabricLoader.getInstance().getConfigDir());
 
-        menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.oculusvisuals.menu", GLFW.GLFW_KEY_RIGHT_SHIFT, KEY_CATEGORY));
+        menuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.oculusvisuals.menu", Keys.RIGHT_SHIFT, KEY_CATEGORY), net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingContext.IN_GAME);
 
         HudElementRegistry.addLast(OculusVisuals.id("hud"), HudManager::render);
         milk.oculusvisuals.core.hud.HudReplacements.register();
         // косметика на модели игрока (крылья, хвосты, плащ, шапка, предметы за спиной)
-        net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
+        net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
             if (renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer<?> avatar) {
                 helper.register(new milk.oculusvisuals.core.render.CosmeticsLayer(avatar));
             }
         });
         net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRenderEvents.ALLOW_CAPE_RENDER.register(
                 state -> !ModuleRegistry.get(CapeModule.class).replacesVanilla(state));
-        WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
-            if (ctx.consumers() == null) return;
-            ModuleRegistry.renderWorld(ctx);
-            ParticleSystem.render(ctx);
+        // эффекты мира: модули пишут вершины в свои буферы, а те уходят игре через SubmitNodeCollector
+        LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> {
+            var buffers = new milk.oculusvisuals.core.render.Buffers();
+            var wctx = new milk.oculusvisuals.core.render.WorldRenderContext(ctx.poseStack(), ctx.levelState(), buffers);
+            ModuleRegistry.renderWorld(wctx);
+            ParticleSystem.render(wctx);
+            buffers.submit(ctx.submitNodeCollector());
         });
-        WorldRenderEvents.END_MAIN.register(ctx -> {
-            var mc = Minecraft.getInstance();
-            var cam = mc.gameRenderer.getMainCamera();
-            float fov = ((milk.oculusvisuals.mixin.GameRendererAccessor) mc.gameRenderer).oculusvisuals$getFov(cam, Projection.partial(), true);
-            Projection.capture(cam.position(), new org.joml.Matrix4f().rotation(cam.rotation().conjugate(new org.joml.Quaternionf())), mc.gameRenderer.getProjectionMatrix(fov));
+        LevelRenderEvents.END_MAIN.register(ctx -> {
+            var cam = ctx.levelState().cameraRenderState;
+            Projection.capture(cam.pos, new org.joml.Matrix4f(cam.viewRotationMatrix), new org.joml.Matrix4f(cam.projectionMatrix));
         });
         ClientTickEvents.END_CLIENT_TICK.register(OculusVisualsClient::tick);
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
@@ -210,17 +212,14 @@ public final class OculusVisualsClient implements ClientModInitializer {
     }
 
     private static void handleKeys(Minecraft mc) {
-        if (mc.screen == null) {
+        if (mc.gui.screen() == null) {
             KeyBindModule keys = ModuleRegistry.get(KeyBindModule.class);
-            while (menuKey.consumeClick()) mc.setScreen(new OculusMenuScreen());
-            long window = mc.getWindow().handle();
+            while (menuKey.consumeClick()) mc.gui.setScreen(new OculusMenuScreen());
             Set<Integer> interesting = new HashSet<>();
             for (var m : ModuleRegistry.all()) if (m.bind.isBound()) interesting.add(m.bind.get());
             interesting.addAll(keys.extraKeys());
             for (int key : interesting) {
-                boolean down = key <= -100
-                        ? GLFW.glfwGetMouseButton(window, -100 - key) == GLFW.GLFW_PRESS
-                        : InputConstants.isKeyDown(mc.getWindow(), key);
+                boolean down = key <= -100 ? Keys.mouseDown(-100 - key) : InputConstants.isKeyDown(key);
                 if (down && !DOWN.contains(key)) {
                     DOWN.add(key);
                     if (!keys.handle(key)) ModuleRegistry.key(key);
@@ -237,7 +236,7 @@ public final class OculusVisualsClient implements ClientModInitializer {
     public static boolean isKeyDown(int key) {
         if (key == KeybindSetting.NONE) return false;
         Minecraft mc = Minecraft.getInstance();
-        if (key <= -100) return GLFW.glfwGetMouseButton(mc.getWindow().handle(), -100 - key) == GLFW.GLFW_PRESS;
-        return InputConstants.isKeyDown(mc.getWindow(), key);
+        if (key <= -100) return Keys.mouseDown(-100 - key);
+        return InputConstants.isKeyDown(key);
     }
 }

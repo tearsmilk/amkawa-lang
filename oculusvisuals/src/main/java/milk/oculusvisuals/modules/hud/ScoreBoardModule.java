@@ -5,7 +5,7 @@ import milk.oculusvisuals.core.hud.Panels;
 import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.theme.ThemeManager;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
@@ -28,7 +28,7 @@ public class ScoreBoardModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         List<Component> lines = new ArrayList<>();
         List<Component> scores = new ArrayList<>();
         Component title = Component.literal("Скорборд");
@@ -56,12 +56,12 @@ public class ScoreBoardModule extends HudModule {
         setSize(w, h);
         var t = ThemeManager.current();
         if (background.on()) Panels.panel(g, 0, 0, w, h, 0.8f);
-        g.drawString(mc().font, title, w / 2 - mc().font.width(title) / 2, 3, t.text, shadow.on());
+        g.text(mc().font, title, w / 2 - mc().font.width(title) / 2, 3, t.text, shadow.on());
         Render2D.rect(g, 5, 13, w - 10, 1, t.border);
         int y = 16;
         for (int i = 0; i < lines.size(); i++) {
-            g.drawString(mc().font, lines.get(i), 5, y, t.text, shadow.on());
-            if (!hideNumbers.on()) g.drawString(mc().font, scores.get(i), w - 5 - mc().font.width(scores.get(i)), y, t.danger, shadow.on());
+            g.text(mc().font, lines.get(i), 5, y, t.text, shadow.on());
+            if (!hideNumbers.on()) g.text(mc().font, scores.get(i), w - 5 - mc().font.width(scores.get(i)), y, t.danger, shadow.on());
             y += rowH;
         }
     }

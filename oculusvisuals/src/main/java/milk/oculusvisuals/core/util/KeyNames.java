@@ -1,54 +1,60 @@
 package milk.oculusvisuals.core.util;
 
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
-/** Человекочитаемые названия клавиш GLFW. */
+/** Человекочитаемые названия клавиш (скан-коды SDL, Minecraft 26.x). */
 public final class KeyNames {
     private KeyNames() {}
 
     public static String name(int key) {
         if (key < 0) return "Нет";
         String n = switch (key) {
-            case GLFW.GLFW_KEY_RIGHT_SHIFT -> "RShift";
-            case GLFW.GLFW_KEY_LEFT_SHIFT -> "LShift";
-            case GLFW.GLFW_KEY_RIGHT_CONTROL -> "RCtrl";
-            case GLFW.GLFW_KEY_LEFT_CONTROL -> "LCtrl";
-            case GLFW.GLFW_KEY_RIGHT_ALT -> "RAlt";
-            case GLFW.GLFW_KEY_LEFT_ALT -> "LAlt";
-            case GLFW.GLFW_KEY_SPACE -> "Space";
-            case GLFW.GLFW_KEY_TAB -> "Tab";
-            case GLFW.GLFW_KEY_ENTER -> "Enter";
-            case GLFW.GLFW_KEY_BACKSPACE -> "Backspace";
-            case GLFW.GLFW_KEY_ESCAPE -> "Esc";
-            case GLFW.GLFW_KEY_CAPS_LOCK -> "Caps";
-            case GLFW.GLFW_KEY_UP -> "↑";
-            case GLFW.GLFW_KEY_DOWN -> "↓";
-            case GLFW.GLFW_KEY_LEFT -> "←";
-            case GLFW.GLFW_KEY_RIGHT -> "→";
-            case GLFW.GLFW_KEY_INSERT -> "Insert";
-            case GLFW.GLFW_KEY_DELETE -> "Delete";
-            case GLFW.GLFW_KEY_HOME -> "Home";
-            case GLFW.GLFW_KEY_END -> "End";
-            case GLFW.GLFW_KEY_PAGE_UP -> "PgUp";
-            case GLFW.GLFW_KEY_PAGE_DOWN -> "PgDn";
-            case GLFW.GLFW_KEY_GRAVE_ACCENT -> "`";
-            case GLFW.GLFW_KEY_MINUS -> "-";
-            case GLFW.GLFW_KEY_EQUAL -> "=";
-            case GLFW.GLFW_KEY_LEFT_BRACKET -> "[";
-            case GLFW.GLFW_KEY_RIGHT_BRACKET -> "]";
-            case GLFW.GLFW_KEY_SEMICOLON -> ";";
-            case GLFW.GLFW_KEY_APOSTROPHE -> "'";
-            case GLFW.GLFW_KEY_COMMA -> ",";
-            case GLFW.GLFW_KEY_PERIOD -> ".";
-            case GLFW.GLFW_KEY_SLASH -> "/";
-            case GLFW.GLFW_KEY_BACKSLASH -> "\\";
+            case InputConstants.KEY_RSHIFT -> "RShift";
+            case InputConstants.KEY_LSHIFT -> "LShift";
+            case InputConstants.KEY_RCONTROL -> "RCtrl";
+            case InputConstants.KEY_LCONTROL -> "LCtrl";
+            case InputConstants.KEY_RALT -> "RAlt";
+            case InputConstants.KEY_LALT -> "LAlt";
+            case InputConstants.KEY_LGUI -> "LWin";
+            case InputConstants.KEY_RGUI -> "RWin";
+            case InputConstants.KEY_SPACE -> "Space";
+            case InputConstants.KEY_TAB -> "Tab";
+            case InputConstants.KEY_RETURN -> "Enter";
+            case Keys.KP_ENTER -> "NumEnter";
+            case InputConstants.KEY_BACKSPACE -> "Backspace";
+            case InputConstants.KEY_ESCAPE -> "Esc";
+            case InputConstants.KEY_CAPSLOCK -> "Caps";
+            case InputConstants.KEY_UP -> "↑";
+            case InputConstants.KEY_DOWN -> "↓";
+            case InputConstants.KEY_LEFT -> "←";
+            case InputConstants.KEY_RIGHT -> "→";
+            case InputConstants.KEY_INSERT -> "Insert";
+            case InputConstants.KEY_DELETE -> "Delete";
+            case InputConstants.KEY_HOME -> "Home";
+            case InputConstants.KEY_END -> "End";
+            case InputConstants.KEY_PAGEUP -> "PgUp";
+            case InputConstants.KEY_PAGEDOWN -> "PgDn";
+            case InputConstants.KEY_GRAVE -> "`";
+            case InputConstants.KEY_MINUS -> "-";
+            case InputConstants.KEY_EQUALS -> "=";
+            case InputConstants.KEY_LBRACKET -> "[";
+            case InputConstants.KEY_RBRACKET -> "]";
+            case InputConstants.KEY_SEMICOLON -> ";";
+            case InputConstants.KEY_APOSTROPHE -> "'";
+            case InputConstants.KEY_COMMA -> ",";
+            case InputConstants.KEY_PERIOD -> ".";
+            case InputConstants.KEY_SLASH -> "/";
+            case InputConstants.KEY_BACKSLASH -> "\\";
+            case 98 -> "Num0";
             default -> null;
         };
         if (n != null) return n;
-        if (key >= GLFW.GLFW_KEY_F1 && key <= GLFW.GLFW_KEY_F25) return "F" + (key - GLFW.GLFW_KEY_F1 + 1);
-        if (key >= GLFW.GLFW_KEY_KP_0 && key <= GLFW.GLFW_KEY_KP_9) return "Num" + (key - GLFW.GLFW_KEY_KP_0);
-        if (key >= GLFW.GLFW_KEY_A && key <= GLFW.GLFW_KEY_Z) return String.valueOf((char) ('A' + key - GLFW.GLFW_KEY_A));
-        if (key >= GLFW.GLFW_KEY_0 && key <= GLFW.GLFW_KEY_9) return String.valueOf((char) ('0' + key - GLFW.GLFW_KEY_0));
+        if (key >= InputConstants.KEY_F1 && key <= InputConstants.KEY_F1 + 11) return "F" + (key - InputConstants.KEY_F1 + 1);
+        if (key >= 104 && key <= 115) return "F" + (key - 104 + 13);
+        if (key >= 89 && key <= 97) return "Num" + (key - 88);
+        if (key >= InputConstants.KEY_A && key <= InputConstants.KEY_A + 25) return String.valueOf((char) ('A' + key - InputConstants.KEY_A));
+        if (key >= InputConstants.KEY_1 && key <= InputConstants.KEY_1 + 8) return String.valueOf((char) ('1' + key - InputConstants.KEY_1));
+        if (key == InputConstants.KEY_0) return "0";
         return "Key" + key;
     }
 }

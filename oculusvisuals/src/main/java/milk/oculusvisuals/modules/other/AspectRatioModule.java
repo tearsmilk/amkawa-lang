@@ -3,7 +3,6 @@ package milk.oculusvisuals.modules.other;
 import milk.oculusvisuals.core.module.Module;
 import milk.oculusvisuals.core.module.ModuleCategory;
 import milk.oculusvisuals.core.setting.NumberSetting;
-import org.joml.Matrix4f;
 
 /** Растяжение картинки по горизонтали (как игра в 4:3 на широком экране). */
 public class AspectRatioModule extends Module {
@@ -13,8 +12,8 @@ public class AspectRatioModule extends Module {
         super("AspectRatio", "Соотношение сторон", "Растягивает изображение мира по горизонтали", ModuleCategory.OTHER);
     }
 
-    public void apply(Matrix4f projection) {
-        if (projection == null) return;
-        projection.scaleLocal(1f / stretch.getFloat(), 1f, 1f);
+    /** Ширина проекции мира: соотношение сторон × растяжение (то же, что scaleLocal(1 / k, 1, 1) у матрицы). */
+    public float stretchWidth(float width) {
+        return width * stretch.getFloat();
     }
 }

@@ -9,7 +9,7 @@ import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.setting.SelectSetting;
 import milk.oculusvisuals.core.setting.TextSetting;
 import milk.oculusvisuals.core.util.TextUtil;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public class WatermarkModule extends HudModule {
     private final TextSetting text = add(new TextSetting("Текст", "Название в водяном знаке", OculusVisuals.NAME, 24));
@@ -28,7 +28,7 @@ public class WatermarkModule extends HudModule {
     @Override public boolean defaultEnabled() { return true; }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         StringBuilder extra = new StringBuilder();
         if (fps.on()) extra.append(mc().getFps()).append(" fps");
         if (ping.on() && mc().getConnection() != null && mc().player != null) {

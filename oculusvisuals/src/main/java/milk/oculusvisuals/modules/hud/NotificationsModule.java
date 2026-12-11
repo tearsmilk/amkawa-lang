@@ -9,7 +9,7 @@ import milk.oculusvisuals.core.theme.Theme;
 import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.core.util.Anim;
 import milk.oculusvisuals.core.util.ColorUtil;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.List;
 
@@ -26,7 +26,7 @@ public class NotificationsModule extends HudModule {
     @Override public void onEnable() { Notifications.setModuleToggles(toggles.on()); }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         List<Notifications.Note> notes = Notifications.snapshot();
         if (editor && notes.isEmpty()) notes = List.of(new Notifications.Note("OculusVisuals", "Пример уведомления", Notifications.Type.INFO, System.currentTimeMillis() - 1000, 3000));
         int w = 150, rowH = 26, gap = 4;

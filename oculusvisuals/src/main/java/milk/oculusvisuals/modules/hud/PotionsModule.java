@@ -7,8 +7,8 @@ import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.SelectSetting;
 import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.core.util.TextUtil;
-import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.Hud;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -28,7 +28,7 @@ public class PotionsModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         var p = mc().player;
         List<MobEffectInstance> effects = new ArrayList<>();
         if (p != null) for (MobEffectInstance e : p.getActiveEffects()) if (e.showIcon() && !(hideAmbient.on() && e.isAmbient())) effects.add(e);
@@ -48,7 +48,7 @@ public class PotionsModule extends HudModule {
             String time = e.isInfiniteDuration() ? "∞" : TextUtil.seconds(e.getDuration());
             int x = 4;
             if (showIcons.on()) {
-                var sprite = Gui.getMobEffectSprite(e.getEffect());
+                var sprite = Hud.getMobEffectSprite(e.getEffect());
                 int size = compact ? 9 : 16;
                 g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y + (rowH - size) / 2, size, size);
                 x += size + 4;

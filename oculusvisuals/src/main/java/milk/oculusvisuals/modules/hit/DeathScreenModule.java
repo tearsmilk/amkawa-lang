@@ -7,7 +7,7 @@ import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.util.Anim;
 import milk.oculusvisuals.core.util.ColorUtil;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
@@ -41,7 +41,7 @@ public class DeathScreenModule extends Module {
     }
 
     /** Вызывается из миксина вместо фона DeathScreen. @return true, если фон нарисован модулем. */
-    public static boolean renderBackground(GuiGraphics g, int w, int h) {
+    public static boolean renderBackground(GuiGraphicsExtractor g, int w, int h) {
         DeathScreenModule m = INSTANCE;
         if (m == null || !m.isEnabled()) return false;
         m.draw(g, w, h);
@@ -50,8 +50,8 @@ public class DeathScreenModule extends Module {
 
     private static float stage(float t, float from, float len) { return Anim.clamp01((t - from) / len); }
 
-    private void draw(GuiGraphics g, int w, int h) {
-        Screen screen = mc().screen;
+    private void draw(GuiGraphicsExtractor g, int w, int h) {
+        Screen screen = mc().gui.screen();
         long nowMs = System.currentTimeMillis();
         if (screen != shownFor) {
             shownFor = screen;
@@ -94,7 +94,7 @@ public class DeathScreenModule extends Module {
                 g.pose().pushMatrix();
                 g.pose().translate(cx - tw / 2, cy - size / 2);
                 g.pose().scale(sc, sc);
-                g.drawString(font, "死", 0, 0, ColorUtil.fade(acc, 0.55f * bg), false);
+                g.text(font, "死", 0, 0, ColorUtil.fade(acc, 0.55f * bg), false);
                 g.pose().popMatrix();
                 g.disableScissor();
             }
@@ -106,7 +106,7 @@ public class DeathScreenModule extends Module {
         if (petals.on()) drawPetals(g, w, h, dt, bg);
     }
 
-    private void drawPetals(GuiGraphics g, int w, int h, float dt, float alpha) {
+    private void drawPetals(GuiGraphicsExtractor g, int w, int h, float dt, float alpha) {
         while (drift.size() < 26)
             drift.add(new float[]{rng.nextFloat() * w, -rng.nextFloat() * h, 14 + rng.nextFloat() * 20, rng.nextFloat() * 6.28f, 2 + rng.nextFloat() * 2.2f, rng.nextFloat() * 360});
         int c = ColorUtil.withAlpha(0xFFF4A3BC, 0.7f * alpha);

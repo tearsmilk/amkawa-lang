@@ -4,7 +4,7 @@ import milk.oculusvisuals.core.hud.HudModule;
 import milk.oculusvisuals.core.hud.Panels;
 import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.BooleanSetting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +19,7 @@ public class IconsModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         var p = mc().player;
         List<String[]> rows = new ArrayList<>();
         if (p != null) {

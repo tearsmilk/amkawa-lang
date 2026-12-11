@@ -1,5 +1,7 @@
 package milk.oculusvisuals.core.config;
 
+import milk.oculusvisuals.core.setting.KeybindSetting;
+
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -101,10 +103,17 @@ public final class ConfigManager {
     public static void applyProfile(JsonObject o) {
         if (o == null || !o.has("modules") || !o.get("modules").isJsonObject()) return;
         JsonObject modules = o.getAsJsonObject("modules");
-        for (Module m : ModuleRegistry.all()) {
-            m.resetSettings();
-            if (modules.has(m.id()) && modules.get(m.id()).isJsonObject()) m.load(modules.getAsJsonObject(m.id()));
-            else m.setEnabled(m.defaultEnabled());
+        // профили 0.x писались под Minecraft 1.21.11 (клавиши GLFW), с 1.0.0 — 26.x (скан-коды SDL)
+        String version = o.has("version") ? o.get("version").getAsString() : "0";
+        KeybindSetting.legacyGlfw = version.startsWith("0.") || version.equals("0");
+        try {
+            for (Module m : ModuleRegistry.all()) {
+                m.resetSettings();
+                if (modules.has(m.id()) && modules.get(m.id()).isJsonObject()) m.load(modules.getAsJsonObject(m.id()));
+                else m.setEnabled(m.defaultEnabled());
+            }
+        } finally {
+            KeybindSetting.legacyGlfw = false;
         }
     }
 

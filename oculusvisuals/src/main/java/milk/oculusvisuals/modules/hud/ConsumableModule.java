@@ -6,7 +6,7 @@ import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.MultiSelectSetting;
 import milk.oculusvisuals.core.setting.SelectSetting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -43,7 +43,7 @@ public class ConsumableModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         var player = mc().player;
         boolean horizontal = layout.is("Горизонтально");
         int cell = 20;
@@ -67,7 +67,7 @@ public class ConsumableModule extends HudModule {
         for (var r : rows) {
             int x = horizontal ? 3 + i * cell : 3, y = horizontal ? 3 : 3 + i * cell;
             ItemStack st = new ItemStack(r.getKey());
-            g.renderItem(st, x + 2, y + 2);
+            g.item(st, x + 2, y + 2);
             String n = String.valueOf(r.getValue());
             if (horizontal) Render2D.textScaled(g, n, x + cell - Render2D.width(n) * 0.8f - 1, y + cell - 7, 0.8f, 0xFFFFFFFF, true);
             else Render2D.text(g, n, x + cell + 3, y + 6, Panels.text());

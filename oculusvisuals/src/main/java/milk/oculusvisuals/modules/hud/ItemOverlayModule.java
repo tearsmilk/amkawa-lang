@@ -6,7 +6,7 @@ import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
@@ -22,9 +22,9 @@ public class ItemOverlayModule extends Module {
     }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
         var p = mc().player;
-        if (p == null || mc().options.hideGui || p.isSpectator()) return;
+        if (p == null || mc().gui.hud.isHidden() || p.isSpectator()) return;
         int cx = g.guiWidth() / 2, bottom = g.guiHeight();
         int x0 = cx - 91 + 3, y0 = bottom - 22 + 3;
         int selected = p.getInventory().getSelectedSlot();

@@ -6,7 +6,7 @@ import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.SelectSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -24,7 +24,7 @@ public class ArmorModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         var player = mc().player;
         boolean horizontal = layout.is("Горизонтально");
         int cell = 18, labelH = durability.on() ? 8 : 0;
@@ -46,13 +46,13 @@ public class ArmorModule extends HudModule {
         }
     }
 
-    private void drawCell(GuiGraphics g, ItemStack st, boolean horizontal, int i, int cell, int labelH) {
+    private void drawCell(GuiGraphicsExtractor g, ItemStack st, boolean horizontal, int i, int cell, int labelH) {
         int x = horizontal ? 3 + i * cell : 3, y = horizontal ? 3 : 3 + i * cell;
         if (st.isEmpty()) {
             Render2D.roundedRect(g, x + 2, y + 2, cell - 4, cell - 4, 3, 0x22000000);
             return;
         }
-        g.renderItem(st, x + 1, y + 1);
+        g.item(st, x + 1, y + 1);
         if (st.isDamageableItem()) {
             float frac = 1f - st.getDamageValue() / (float) Math.max(1, st.getMaxDamage());
             int c = ColorUtil.health(frac);
@@ -63,7 +63,7 @@ public class ArmorModule extends HudModule {
                 else Render2D.textScaled(g, pct, x + cell + 2, y + 5, 0.75f, c, true);
             }
         } else if (st.getCount() > 1) {
-            g.renderItemDecorations(mc().font, st, x + 1, y + 1);
+            g.itemDecorations(mc().font, st, x + 1, y + 1);
         }
     }
 }

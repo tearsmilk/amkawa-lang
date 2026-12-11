@@ -13,7 +13,7 @@ import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.setting.SelectSetting;
 import milk.oculusvisuals.core.util.ColorUtil;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
@@ -69,7 +69,7 @@ public class LanternsModule extends Module {
     private boolean isNight() {
         var level = mc().level;
         if (level == null) return false;
-        long t = level.getDayTime() % 24000;
+        long t = level.getOverworldClockTime() % 24000;
         return t > 12500 && t < 23500;
     }
 

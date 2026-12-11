@@ -7,7 +7,7 @@ import milk.oculusvisuals.core.setting.*;
 import milk.oculusvisuals.core.util.Anim;
 import milk.oculusvisuals.core.util.ColorUtil;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.LivingEntity;
 
 /** Свой прицел: крест, точка, кольцо; динамика при движении, индикатор удара, градиент. */
@@ -34,9 +34,9 @@ public class CrossHairModule extends Module {
     @Override public void onAttack(net.minecraft.world.entity.Entity e) { lastHit = System.currentTimeMillis(); }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
         var p = mc().player;
-        if (p == null || mc().options.hideGui || mc().screen != null) return;
+        if (p == null || mc().gui.hud.isHidden() || mc().gui.screen() != null) return;
         if (mc().options.getCameraType() != net.minecraft.client.CameraType.FIRST_PERSON) return;
         int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
         float moving = (float) Math.hypot(p.getX() - p.xo, p.getZ() - p.zo) * 20f;
@@ -73,12 +73,12 @@ public class CrossHairModule extends Module {
         }
     }
 
-    private void dot(GuiGraphics g, int cx, int cy, int r, int c) {
+    private void dot(GuiGraphicsExtractor g, int cx, int cy, int r, int c) {
         if (outline.on()) g.fill(cx - r - 1 + 1 - 1, cy - r, cx + r + 1, cy + r + 1, 0x80000000);
         g.fill(cx - r + 1, cy - r + 1, cx + r, cy + r, c);
     }
 
-    private void cross(GuiGraphics g, int cx, int cy, int sz, int gp, int th, int c, int c2) {
+    private void cross(GuiGraphicsExtractor g, int cx, int cy, int sz, int gp, int th, int c, int c2) {
         int half = th / 2;
         if (outline.on()) {
             int o = 0x90000000;

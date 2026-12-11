@@ -15,7 +15,7 @@ public final class HudReplacements {
     public static void register() {
         hide(VanillaHudElements.CROSSHAIR, CrossHairModule.class);
         hide(VanillaHudElements.HOTBAR, HotBarModule.class);
-        hide(VanillaHudElements.STATUS_EFFECTS, PotionsModule.class);
+        hide(VanillaHudElements.MOB_EFFECTS, PotionsModule.class);
         hide(VanillaHudElements.BOSS_BAR, BossBarsModule.class);
         hide(VanillaHudElements.SCOREBOARD, ScoreBoardModule.class);
         hide(VanillaHudElements.PLAYER_LIST, TabListModule.class);
@@ -23,7 +23,7 @@ public final class HudReplacements {
 
     private static void hide(Identifier vanilla, Class<? extends Module> module) {
         HudElementRegistry.replaceElement(vanilla, original -> (HudElement) (g, delta) -> {
-            if (!ModuleRegistry.enabled(module)) original.render(g, delta);
+            if (!ModuleRegistry.enabled(module)) original.extractRenderState(g, delta);
         });
     }
 }

@@ -5,7 +5,7 @@ import milk.oculusvisuals.core.module.Module;
 import milk.oculusvisuals.core.module.ModuleCategory;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * HUD-модуль с перетаскиваемой позицией. Позиция хранится как доля экрана (0..1) для левого верхнего угла,
@@ -58,10 +58,10 @@ public abstract class HudModule extends Module {
     public double fractionY() { return fy; }
 
     /** Отрисовка в локальных координатах (0,0 — левый верхний угол, масштаб уже применён). */
-    protected abstract void renderHud(GuiGraphics g, float partial, boolean editor);
+    protected abstract void renderHud(GuiGraphicsExtractor g, float partial, boolean editor);
 
     /** Вызывается менеджером HUD: применяет позицию и масштаб. */
-    public final void render(GuiGraphics g, float partial, boolean editor) {
+    public final void render(GuiGraphicsExtractor g, float partial, boolean editor) {
         g.pose().pushMatrix();
         g.pose().translate(x(), y());
         g.pose().scale(scale(), scale());

@@ -5,7 +5,7 @@ import milk.oculusvisuals.core.hud.Panels;
 import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.ColorSetting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -26,7 +26,7 @@ public class CoolDownsModule extends HudModule {
     }
 
     @Override
-    protected void renderHud(GuiGraphics g, float partial, boolean editor) {
+    protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         var player = mc().player;
         List<float[]> rows = new ArrayList<>();
         List<Item> items = new ArrayList<>();
@@ -43,7 +43,7 @@ public class CoolDownsModule extends HudModule {
         if (background.on()) Panels.panel(g, 0, 0, w, h, 0.85f);
         for (int i = 0; i < items.size(); i++) {
             int x = 3 + i * cell, y = 3;
-            g.renderItem(new ItemStack(items.get(i)), x + 3, y + 2);
+            g.item(new ItemStack(items.get(i)), x + 3, y + 2);
             float f = rows.get(i)[0];
             Render2D.bar(g, x + 2, y + cell - 3, cell - 4, 2, 1f - f, 0x55000000, color.color());
             if (percent.on()) Render2D.textScaled(g, Math.round((1 - f) * 100) + "%", x + 3, y + 1, 0.7f, 0xFFFFFFFF, true);

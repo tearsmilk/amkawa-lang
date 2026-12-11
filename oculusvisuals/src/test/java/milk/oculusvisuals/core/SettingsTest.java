@@ -84,12 +84,30 @@ class SettingsTest {
         KeybindSetting k = new KeybindSetting("Клавиша", "", KeybindSetting.NONE);
         assertFalse(k.isBound());
         assertEquals("Нет", k.display());
-        k.set(KeybindSetting.ofMouse(2));
+        k.set(KeybindSetting.ofMouse(3));   // SDL: правая кнопка
         assertTrue(k.isMouse());
-        assertEquals(2, k.mouseButton());
+        assertEquals(3, k.mouseButton());
         assertEquals("Мышь 3", k.display());
-        k.set(344); // GLFW_KEY_RIGHT_SHIFT
+        k.set(229); // скан-код SDL правого Shift (InputConstants.KEY_RSHIFT)
         assertEquals("RShift", k.display());
+    }
+
+    @Test
+    void keybindLegacyGlfwMigration() {
+        KeybindSetting k = new KeybindSetting("Клавиша", "", KeybindSetting.NONE);
+        KeybindSetting.legacyGlfw = true;
+        try {
+            k.load(new com.google.gson.JsonPrimitive(344));      // GLFW_KEY_RIGHT_SHIFT
+            assertEquals(229, k.get());
+            k.load(new com.google.gson.JsonPrimitive(-101));     // GLFW: правая кнопка мыши
+            assertEquals(KeybindSetting.ofMouse(3), k.get());
+            k.load(new com.google.gson.JsonPrimitive(-1));
+            assertFalse(k.isBound());
+        } finally {
+            KeybindSetting.legacyGlfw = false;
+        }
+        k.load(new com.google.gson.JsonPrimitive(229));          // профиль 1.x — без перевода
+        assertEquals(229, k.get());
     }
 
     @Test

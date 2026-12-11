@@ -12,9 +12,9 @@ import milk.oculusvisuals.core.setting.TextSetting;
 import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.core.util.TextUtil;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -59,9 +59,9 @@ public class GpsModule extends Module {
     }
 
     @Override
-    public void onRenderOverlay(GuiGraphics g, DeltaTracker delta) {
+    public void onRenderOverlay(GuiGraphicsExtractor g, DeltaTracker delta) {
         var pl = mc().player;
-        if (pl == null || mc().options.hideGui) return;
+        if (pl == null || mc().gui.hud.isHidden()) return;
         Vec3 p = point();
         double dist = pl.position().distanceTo(p);
         String text = label.get() + "  " + (dist >= 1000 ? TextUtil.fixed(dist / 1000, 1) + " км" : Math.round(dist) + " м");
