@@ -2,7 +2,7 @@ package milk.oculusvisuals.core.theme;
 
 /** Текущая тема; модуль «Тема» подменяет её. */
 public final class ThemeManager {
-    private static Theme current = Theme.MONO.withOpacity(0.75f);
+    private static Theme current = Theme.GLASS;
 
     private ThemeManager() {}
 

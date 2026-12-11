@@ -26,13 +26,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Раздел «Музыка» в меню OculusVisuals: поле для ссылки, плеер (обложка, платформа, перемотка, управление, громкость,
- * визуализатор), очередь карточками и всплывающие настройки. Все анимации — по реальному времени кадра.
- * Рисуется только пока раздел открыт; музыка играет независимо от меню.
+ * Музыка в меню OculusVisuals: поле ссылки в шапке (с значками платформ), большая обложка с визуализатором,
+ * панель плейлиста справа и нижняя панель плеера, которая видна во всех разделах меню.
+ * Сердечко добавляет трек в «Избранное» (свой плейлист в music.json). Музыка играет независимо от меню.
  */
 final class MusicPage {
-    private static final int X0 = 10, W = OculusMenuScreen.DESIGN_W - X0 * 2, H = OculusMenuScreen.DESIGN_H - OculusMenuScreen.DOCK_H, PAD = 14, Y0 = OculusMenuScreen.TOP_H - 6;
-    private static final int CARD_W = 300, TOP = Y0 + 58;
+    private static final int PAD = 16, LIST_W = 384;
 
     private final OculusMenuScreen screen;
     private final MusicPlayer player = MusicPlayer.get();
@@ -49,19 +48,20 @@ final class MusicPage {
     private final Anim appear = new Anim(0f, 6f);
     private final Anim queueScroll = new Anim(0f, 14f);
     private float queueMax;
-    private final Anim queueShown = new Anim(1f, 10f);
-    private final Anim settingsShown = new Anim(0f, 14f);
-    private boolean showQueue = true, showSettings;
+    private final Anim settingsShown = new Anim(0f, 14f), moreShown = new Anim(0f, 16f);
+    private boolean showSettings, showMore;
     private final Anim coverMix = new Anim(1f, 5f);
     private String coverUrl, prevCoverUrl;
-    private int tint = 0xFF2A2420;
+    private int tint = 0xFF3B2A5C;
     private final Map<String, Anim> hovers = new HashMap<>();
-    private final float[] bands = new float[24], bandsSmooth = new float[24];
+    private final float[] bands = new float[32], bandsSmooth = new float[32];
     private float dragSeek = -1, dragVolume = -1;
     private long queueLoadedAt;
     private int lastQueueSize;
     private int pulseIndex = -1;
     private long pulseAt;
+    // область содержимого раздела (задаёт меню)
+    private int X0, Y0, W, H;
 
     MusicPage(OculusMenuScreen screen) { this.screen = screen; }
 
@@ -71,12 +71,7 @@ final class MusicPage {
     boolean keyPressed(KeyEvent e) {
         if (!focused) return false;
         boolean mod = (e.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0;
-        if (mod && e.key() == GLFW.GLFW_KEY_V) {
-            String clip = Minecraft.getInstance().keyboardHandler.getClipboard();
-            if (clip != null) url = (url + clip.replaceAll("[\\r\\n\\t]", "").trim());
-            if (url.length() > 1024) url = url.substring(0, 1024);
-            return true;
-        }
+        if (mod && e.key() == GLFW.GLFW_KEY_V) { paste(); return true; }
         if (mod && e.key() == GLFW.GLFW_KEY_A) { url = ""; return true; }
         switch (e.key()) {
             case GLFW.GLFW_KEY_BACKSPACE -> { if (!url.isEmpty()) url = mod ? "" : url.substring(0, url.length() - 1); }
@@ -85,6 +80,12 @@ final class MusicPage {
             default -> {}
         }
         return true;
+    }
+
+    private void paste() {
+        String clip = Minecraft.getInstance().keyboardHandler.getClipboard();
+        if (clip != null) url = (url + clip.replaceAll("[\\r\\n\\t]", "").trim());
+        if (url.length() > 1024) url = url.substring(0, 1024);
     }
 
     boolean charTyped(CharacterEvent e) {
@@ -99,116 +100,188 @@ final class MusicPage {
         else player.load(url.trim());
         focused = false;
         queueScroll.snap(0);
+        MenuState.page = MenuState.Page.MUSIC;
     }
 
-    // ===================================================================================================== отрисовка
-    void draw(GuiGraphics g, Theme t) {
+    private void tick(Theme t) {
         long now = System.nanoTime();
+        if (now - lastNs < 1_000_000L) return;      // уже посчитано в этом кадре
         dt = lastNs == 0 ? 0.016f : Math.min(0.1f, (now - lastNs) / 1e9f);
         lastNs = now;
         time += dt;
-        appear.to(1f);
-        float a = Anim.easeOut(appear.get());
-
         MusicTrack track = player.display();
         String cover = track == null ? null : track.coverUrl();
         if (cover != null && !cover.equals(coverUrl)) { prevCoverUrl = coverUrl; coverUrl = cover; coverMix.snap(0); coverMix.to(1); }
         CoverCache.Cover c = CoverCache.get(coverUrl);
-        int target = grey(c != null && c.texture != null ? c.color : 0xFF3A3A3C);   // монохром: от обложки берём только яркость
-        tint = mixColor(tint, target, 1 - (float) Math.exp(-dt * 2.5f));
-
-        Render2D.scissor(g, X0, Y0 + 1, W, H - Y0 - 1);
-        background(g, t, a);
-        topBar(g, t, a);
-        playerCard(g, t, track, a);
-        queueShown.to(showQueue ? 1 : 0);
-        float qs = queueShown.get();
-        if (qs > 0.01f) queuePanel(g, t, a * qs, qs);
-        if (qs < 0.99f) bigVisual(g, t, a * (1 - qs));
-        settingsShown.to(showSettings ? 1 : 0);
-        float ss = settingsShown.get();
-        if (ss > 0.01f) settingsPopup(g, t, ss);
-        Render2D.unscissor(g);
-    }
-
-    // --- фон: градиент цвета обложки, объёмные кольца, плывущие пятна ------------------------------------
-    private void background(GuiGraphics g, Theme t, float a) {
-        float k = settings.backgroundAnimations ? settings.animationIntensity : 0;
-        Render2D.gradientV(g, X0, Y0, W, H - Y0, ColorUtil.withAlpha(tint, Math.round(70 * a)), ColorUtil.withAlpha(tint, 0));
-        if (k <= 0) return;
-        float beat = beat();
-        int cx = X0 + PAD + CARD_W / 2, cy = TOP + 170;
-        for (int i = 0; i < 4; i++) {
-            float phase = (float) (time * 0.25 * (1 + i * 0.3) + i * 1.7);
-            float r = 120 + i * 58 + (float) Math.sin(phase) * 10 * k + beat * 14 * k;
-            int alpha = Math.round((38 - i * 7) * a * k);
-            ring(g, cx, cy, r, 2.5f + (3 - i) * 0.8f, ColorUtil.withAlpha(lighten(tint, 0.25f), alpha));
-        }
-        for (int i = 0; i < 5; i++) {
-            double ph = time * (0.05 + i * 0.013) + i * 2.4;
-            int bx = X0 + (int) (W * (0.5 + 0.42 * Math.sin(ph * 1.3 + i)));
-            int by = (int) (H * (0.5 + 0.4 * Math.cos(ph + i * 0.7)));
-            int br = 50 + i * 16;
-            Render2D.circle(g, bx, by, br, ColorUtil.withAlpha(i % 2 == 0 ? tint : t.accent, Math.round(10 * a * k)));
+        int base = c != null && c.texture != null ? c.color : t.accent;
+        int target = t.glass() ? base : grey(base);
+        tint = mixColor(tint, target | 0xFF000000, 1 - (float) Math.exp(-dt * 2.5f));
+        boolean live = settings.visualizer && player.mode() == PlaybackType.STREAM && player.engine().spectrum().live();
+        if (live) player.engine().spectrum().bands(bands);
+        else for (int i = 0; i < bands.length; i++) bands[i] = player.isPlaying() ? 0.25f + 0.2f * (float) Math.abs(Math.sin(time * 2.1 + i * 0.7)) : 0.04f;
+        for (int i = 0; i < bands.length; i++) {
+            float k = 1 - (float) Math.exp(-dt * (bands[i] > bandsSmooth[i] ? 22 : 7));
+            bandsSmooth[i] += (bands[i] - bandsSmooth[i]) * k;
         }
     }
 
-    /** «Удар» музыки 0..1 по низким частотам — для пульсации колец. */
-    private float beat() {
-        if (!settings.visualizer || player.mode() != PlaybackType.STREAM || player.engine() == null) return 0;
-        float s = 0;
-        for (int i = 0; i < 4; i++) s += bandsSmooth[i];
-        return Math.min(1, s / 3f);
-    }
+    /** Акцент для музыки: цвет темы, на монохроме — белый. */
+    private int acc(Theme t) { return t.accent; }
 
-    private void ring(GuiGraphics g, int cx, int cy, float r, float thick, int color) {
-        float sc = screen.menuScale();
-        int n = Math.max(4, Math.round(r * sc)), tn = Math.max(1, Math.round(thick * sc));
-        int ri = Math.round(r);
-        g.blit(RenderPipelines.GUI_TEXTURED, Shapes.ring(n, tn), cx - ri, cy - ri, 0, 0, ri * 2, ri * 2, n * 2, n * 2, n * 2, n * 2, color);
-    }
-
-    // --- верх: поле ссылки и кнопка ---------------------------------------------------------------------
-    private void topBar(GuiGraphics g, Theme t, float a) {
-        int fx = X0 + PAD, fy = Y0 + 6, fw = W - PAD * 2 - 132 - 128, fh = 34;
-        Render2D.roundedRect(g, fx, fy, fw, fh, 14, ColorUtil.withAlpha(t.panel, 225));
-        Render2D.roundedOutline(g, fx, fy, fw, fh, 14, focused ? ColorUtil.withAlpha(t.accent, 160) : t.border);
-        Render2D.textCrisp(g, "♫", fx + 12, fy + 12, screen.TXT, t.accent, false);
-        int textX = fx + 30, maxW = (int) ((fw - 60) / screen.SMALL);
+    // ===================================================================================================== шапка
+    /** Поле ссылки + стрелка + значки платформ + «•••» (настройки музыки). */
+    void drawLinkBar(GuiGraphics g, Theme t, int x, int y, int w, int h) {
+        tick(t);
+        int icons = 4 * (h + 8);
+        int fw = w - icons - 4;
+        Render2D.roundedRect(g, x, y, fw, h, h / 2, ColorUtil.withAlpha(0xFFFFFFFF, focused ? 30 : 18));
+        Render2D.roundedOutline(g, x, y, fw, h, h / 2, focused ? ColorUtil.withAlpha(acc(t), 170) : t.border);
+        linkIcon(g, x + 18, y + h / 2, t.textMuted);
+        int textX = x + 34, maxW = (int) ((fw - 34 - h - 10) / screen.SMALL);
         boolean blink = focused && (System.currentTimeMillis() / 500) % 2 == 0;
+        float ty = y + h / 2f - 4.5f * screen.SMALL;
         if (url.isEmpty() && !focused) {
-            Render2D.textCrisp(g, "Название трека или ссылка (Spotify, YouTube, SoundCloud, Audius) — Enter", textX, fy + 13, screen.SMALL, t.textMuted, false);
+            Render2D.textCrisp(g, Render2D.trim("Вставь ссылку или впиши название трека", maxW), textX, ty, screen.SMALL, t.textMuted, false);
         } else {
             String shown = url;
             while (Render2D.width(shown) > maxW && shown.length() > 1) shown = shown.substring(1);
-            Render2D.textCrisp(g, shown + (blink ? "|" : ""), textX, fy + 13, screen.SMALL, t.text, false);
+            Render2D.textCrisp(g, shown + (blink ? "|" : ""), textX, ty, screen.SMALL, t.text, false);
         }
-        screen.hits.add(new OculusMenuScreen.Hit(fx, fy, fw - 30, fh, b -> focused = true, null, null, null));
-        if (!url.isEmpty()) iconButton(g, t, "clear", fx + fw - 28, fy + 7, 20, 20, "✕", false, () -> url = "");
+        screen.hits.add(new OculusMenuScreen.Hit(x, y, fw - h, h, b -> focused = true, null, null, null));
+        // стрелка «загрузить»
+        int ax = x + fw - h + 3, ay = y + 3, as = h - 6;
+        boolean busy = player.status() == MusicPlayer.Status.LOADING_TRACK || player.status() == MusicPlayer.Status.LOADING_PLAYLIST || player.status() == MusicPlayer.Status.SEARCHING;
+        float ha = hover("go", ax, ay, as, as);
+        Render2D.circle(g, ax + as / 2, ay + as / 2, as / 2, mixColor(acc(t), lighten(acc(t), 0.15f), ha));
+        int ic = t.onAccent();
+        if (busy) {
+            for (int i = 0; i < 3; i++) {
+                double an = time * 6 + i * 2.1;
+                Render2D.circle(g, ax + as / 2 + (int) Math.round(Math.cos(an) * 5), ay + as / 2 + (int) Math.round(Math.sin(an) * 5), 2, ic);
+            }
+        } else arrow(g, ax + as / 2, ay + as / 2, ic);
+        screen.hits.add(new OculusMenuScreen.Hit(ax, ay, as, as, b -> submit(), null, null, null));
 
-        int bx = fx + fw + 10, bw = 116;
-        boolean busy = player.status() == MusicPlayer.Status.LOADING_TRACK || player.status() == MusicPlayer.Status.LOADING_PLAYLIST;
-        float hv = hover("load", bx, fy, bw, fh);
-        Render2D.roundedRect(g, bx, fy, bw, fh, 14, mixColor(t.accent, darken(t.accent, 0.12f), hv));
-        String label = busy ? "Загрузка" + ".".repeat((int) (time * 3) % 4) : "Загрузить";
-        Render2D.textCrisp(g, label, bx + bw / 2f - Render2D.width(label) * screen.TXT / 2f, fy + 11, screen.TXT, t.onAccent(), false);
-        screen.hits.add(new OculusMenuScreen.Hit(bx, fy, bw, fh, b -> submit(), null, null, null));
-        int lx = bx + bw + 6, lw = 122;
-        float hl = hover("local", lx, fy, lw, fh);
-        Render2D.roundedRect(g, lx, fy, lw, fh, 14, ColorUtil.withAlpha(t.panel, Math.round(200 + 40 * hl)));
-        Render2D.roundedOutline(g, lx, fy, lw, fh, 14, ColorUtil.withAlpha(t.border, 255));
-        String ll = "▤ Мои треки";
-        Render2D.textCrisp(g, ll, lx + lw / 2f - Render2D.width(ll) * screen.TXT / 2f, fy + 11, screen.TXT, t.text, false);
-        screen.hits.add(new OculusMenuScreen.Hit(lx, fy, lw, fh, b -> { player.loadLocal(); queueScroll.snap(0); }, null, null, null));
+        // значки платформ: клик — вставить ссылку из буфера (или просто фокус на поле)
+        int ix = x + fw + 12, s = h;
+        platformIcon(g, t, "sp", ix, y, s, Source.SPOTIFY);
+        platformIcon(g, t, "yt", ix + (s + 8), y, s, Source.YOUTUBE);
+        platformIcon(g, t, "sc", ix + 2 * (s + 8), y, s, Source.SOUNDCLOUD);
+        int mx = ix + 3 * (s + 8);
+        float hm = hover("more", mx, y, s, s);
+        Render2D.circle(g, mx + s / 2, y + s / 2, s / 2, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(16 + 20 * hm + (showSettings ? 30 : 0))));
+        for (int i = -1; i <= 1; i++) Render2D.circle(g, mx + s / 2 + i * 5, y + s / 2, 1, t.text);
+        screen.hits.add(new OculusMenuScreen.Hit(mx, y, s, s, b -> { showSettings = !showSettings; showMore = false; MenuState.page = MenuState.Page.MUSIC; }, null, null, null));
+    }
 
-        // строка состояния / ошибки
-        int sy = fy + fh + 8;
+    private void platformIcon(GuiGraphics g, Theme t, String id, int x, int y, int s, Source src) {
+        float hv = hover(id, x, y, s, s);
+        int cx = x + s / 2, cy = y + s / 2, r = s / 2;
+        Render2D.circle(g, cx, cy, r, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(16 + 22 * hv)));
+        int col = t.glass() ? src.color | 0xFF000000 : t.text;
+        switch (src) {
+            case SPOTIFY -> {
+                Render2D.circle(g, cx, cy, r - 6, col);
+                int dark = t.glass() ? 0xFF0E0E10 : 0xFF000000;
+                for (int i = 0; i < 3; i++) {
+                    int lw = 12 - i * 2, ly = cy - 4 + i * 4;
+                    Render2D.roundedRect(g, cx - lw / 2, ly, lw, 2, 1, dark);
+                }
+            }
+            case YOUTUBE -> {
+                Render2D.roundedRect(g, cx - 9, cy - 6, 18, 12, 4, col);
+                tri(g, cx - 2, cy - 3, 5, 6, 0xFFFFFFFF, true);
+            }
+            default -> {
+                // облако SoundCloud
+                Render2D.circle(g, cx - 4, cy + 1, 4, col);
+                Render2D.circle(g, cx + 1, cy - 1, 5, col);
+                Render2D.circle(g, cx + 6, cy + 1, 4, col);
+                Render2D.roundedRect(g, cx - 8, cy + 1, 18, 4, 2, col);
+            }
+        }
+        screen.hits.add(new OculusMenuScreen.Hit(x, y, s, s, b -> {
+            String clip = Minecraft.getInstance().keyboardHandler.getClipboard();
+            if (clip != null && milk.oculusvisuals.music.api.LinkParser.parse(clip.trim(), settings.customHost) != null) { url = clip.trim(); submit(); }
+            else { focused = true; MenuState.page = MenuState.Page.MUSIC; }
+        }, null, null, null));
+    }
+
+    private static void linkIcon(GuiGraphics g, int cx, int cy, int c) {
+        Render2D.roundedOutline(g, cx - 7, cy - 3, 8, 6, 3, c);
+        Render2D.roundedOutline(g, cx - 1, cy - 3, 8, 6, 3, c);
+    }
+
+    private static void arrow(GuiGraphics g, int cx, int cy, int c) {
+        g.fill(cx - 5, cy - 1, cx + 2, cy + 1, c);
+        tri(g, cx + 1, cy - 4, 5, 8, c, true);
+    }
+
+    // ===================================================================================================== раздел
+    void draw(GuiGraphics g, Theme t, int x0, int y0, int w, int h) {
+        X0 = x0; Y0 = y0; W = w; H = h;
+        tick(t);
+        appear.to(1f);
+        float a = Anim.easeOut(appear.get());
+        MusicTrack track = player.display();
+        Render2D.scissor(g, X0, Y0, W, H);
+        stage(g, t, track, a);
+        queuePanel(g, t, a);
+        moreShown.to(showMore ? 1 : 0);
+        if (moreShown.get() > 0.01f) moreMenu(g, t, moreShown.get());
+        Render2D.unscissor(g);
+        settingsShown.to(showSettings ? 1 : 0);
+        float ss = settingsShown.get();
+        if (ss > 0.01f) settingsPopup(g, t, ss);
+    }
+
+    /** Левая часть: большая обложка с сердечком, свечением и визуализатором под ней. */
+    private void stage(GuiGraphics g, Theme t, MusicTrack track, float a) {
+        int lw = W - LIST_W - PAD;
+        int cs = Math.max(140, Math.min(lw - 80, H - 96));
+        int cx = X0 + (lw - cs) / 2, cy = Y0 + 12;
+        float beat = beat();
+        // свечение цветом обложки
+        for (int i = 4; i >= 1; i--) {
+            int r = cs / 2 + i * 14 + Math.round(beat * 8);
+            Render2D.circle(g, cx + cs / 2, cy + cs / 2, r, ColorUtil.withAlpha(tint, Math.round((10 + (4 - i) * 6) * a)));
+        }
+        Render2D.shadow(g, cx, cy, cs, cs, 22, Math.round(90 * a));
+        Render2D.roundedRect(g, cx, cy, cs, cs, 22, ColorUtil.withAlpha(darken(tint, 0.45f), Math.round(255 * a)));
+        float mix = Anim.easeOut(coverMix.get());
+        CoverCache.Cover prev = CoverCache.get(prevCoverUrl), cur = CoverCache.get(coverUrl);
+        if (mix < 1 && prev != null && prev.texture != null) cover(g, prev.texture, cx, cy, cs, (1 - mix) * a, 1f);
+        if (cur != null && cur.texture != null) {
+            float fadeIn = Math.min(1, (System.currentTimeMillis() - cur.readyAt) / 350f);
+            cover(g, cur.texture, cx, cy, cs, Math.min(mix, fadeIn) * a, 0.97f + 0.03f * mix);
+        } else {
+            String glyph = "♫";
+            Render2D.textCrisp(g, glyph, cx + cs / 2f - Render2D.width(glyph) * 4 / 2f, cy + cs / 2f - 18, 4f, ColorUtil.withAlpha(t.text, 110), false);
+        }
+        Render2D.roundedOutline(g, cx, cy, cs, cs, 22, ColorUtil.withAlpha(0xFFFFFFFF, 34));
+        if (track != null) {
+            boolean fav = player.isFavorite(track);
+            int hs = 30, hx = cx + cs - hs - 12, hy = cy + 12;
+            float hh = hover("bigheart", hx, hy, hs, hs);
+            Render2D.circle(g, hx + hs / 2, hy + hs / 2, hs / 2, ColorUtil.withAlpha(0xFF000000, Math.round(90 + 50 * hh)));
+            heart(g, hx + hs / 2, hy + hs / 2 + 1, 6, fav ? heartColor(t) : ColorUtil.withAlpha(0xFFFFFFFF, Math.round(190 + 65 * hh)));
+            screen.hits.add(new OculusMenuScreen.Hit(hx, hy, hs, hs, b -> player.toggleFavorite(track), null, null, null));
+            platformBadge(g, t, track.source(), cx + 12, cy + 12);
+        }
+        // визуализатор
+        int vb = bands.length, vw = cs + 40, gap = 3, bw = Math.max(2, (vw - (vb - 1) * gap) / vb), vh = 34;
+        int vx = cx + cs / 2 - (vb * (bw + gap) - gap) / 2, vy = cy + cs + 14 + vh;
+        for (int i = 0; i < vb; i++) {
+            int bh = Math.max(3, Math.round(vh * Math.min(1, bandsSmooth[i])));
+            int col = mixColor(lighten(acc(t), 0.25f), lighten(tint, 0.35f), i / (float) vb);
+            Render2D.roundedRect(g, vx + i * (bw + gap), vy - bh, bw, bh, Math.min(bw / 2, 2), ColorUtil.withAlpha(col, Math.round(220 * a)));
+        }
+        // строка состояния
         String[] st = statusText();
         int col = player.status() == MusicPlayer.Status.ERROR ? t.danger : t.textMuted;
-        Render2D.textCrisp(g, st[0], fx + 2, sy, screen.SMALL, col, false);
-        if (st[1] != null) Render2D.textCrisp(g, st[1], fx + 2 + Render2D.width(st[0]) * screen.SMALL + 10, sy, screen.SMALL, t.textMuted, false);
-        String api = "API: " + player.apiName();
-        Render2D.textCrisp(g, api, X0 + W - PAD - Render2D.width(api) * screen.SMALL, sy, screen.SMALL, ColorUtil.withAlpha(t.textMuted, 150), false);
+        String line = st[1] == null ? st[0] : st[0] + "  ·  " + st[1];
+        line = Render2D.trim(line, (int) ((lw - 20) / screen.SMALL));
+        Render2D.textCrisp(g, line, X0 + lw / 2f - Render2D.width(line) * screen.SMALL / 2f, vy + 12, screen.SMALL, col, false);
     }
 
     private String[] statusText() {
@@ -223,142 +296,14 @@ final class MusicPage {
             case CLIENT -> new String[]{"Играет в приложении Spotify", milk.oculusvisuals.music.SpotifyClient.fullControl() ? null : "управление — в самом приложении"};
             case EXTERNAL -> new String[]{"Открыто во внешнем плеере", player.playback() != null && player.playback().message() != null ? player.playback().message() : null};
             case ERROR -> player.emptyLocal()
-                    ? new String[]{"Папка «Мои треки» пуста", "Кинь MP3 / OGG / WAV в открывшуюся папку и нажми «Мои треки» ещё раз"}
+                    ? new String[]{"Папка «Мои треки» пуста", "кинь MP3 / OGG / WAV в открывшуюся папку"}
+                    : player.favoritesOpen() || (e == MusicError.UNAVAILABLE && settings.favorites.isEmpty() && player.queue().isEmpty())
+                    ? new String[]{"В избранном пусто", "жми ♥ у трека"}
                     : e == MusicError.UNAVAILABLE && player.current() != null && player.current().unavailableReason() != null
                     ? new String[]{player.current().unavailableReason(), settings.autoAdvance ? "переключаю на следующую…" : null}
                     : new String[]{e == null ? "Ошибка" : e.title, e == null ? null : e.hint};
-            case IDLE -> new String[]{player.current() == null ? "Плейлист или трек появятся здесь" : "Готово — нажмите ▶", null};
+            case IDLE -> new String[]{player.current() == null ? "Вставь ссылку сверху или впиши название — найду и включу" : "Готово — нажми ▶", null};
         };
-    }
-
-    // --- плеер -----------------------------------------------------------------------------------------
-    private void playerCard(GuiGraphics g, Theme t, MusicTrack track, float a) {
-        int x = X0 + PAD, y = TOP, w = CARD_W, h = H - TOP - PAD;
-        Render2D.shadow(g, x, y, w, h, 24, Math.round(60 * a));
-        Render2D.roundedRect(g, x, y, w, h, 24, ColorUtil.withAlpha(t.panel, Math.round(200 * a)));
-        Render2D.roundedOutline(g, x, y, w, h, 24, ColorUtil.withAlpha(lighten(tint, 0.3f), Math.round(60 * a)));
-        int cs = Math.max(120, Math.min(w - 40, h - 200)), cx = x + (w - cs) / 2, cy = y + 16;
-
-        // обложка со сменой (растворение + лёгкое увеличение)
-        float mix = Anim.easeOut(coverMix.get());
-        Render2D.roundedRect(g, cx, cy, cs, cs, 12, ColorUtil.withAlpha(darken(tint, 0.35f), 255));
-        CoverCache.Cover prev = CoverCache.get(prevCoverUrl), cur = CoverCache.get(coverUrl);
-        if (mix < 1 && prev != null && prev.texture != null) cover(g, prev.texture, cx, cy, cs, 1 - mix, 1f);
-        if (cur != null && cur.texture != null) {
-            float fadeIn = Math.min(1, (System.currentTimeMillis() - cur.readyAt) / 350f);
-            cover(g, cur.texture, cx, cy, cs, Math.min(mix, fadeIn), 0.96f + 0.04f * mix);
-        } else {
-            String glyph = track == null ? "♫" : "…";
-            Render2D.textCrisp(g, glyph, cx + cs / 2f - Render2D.width(glyph) * 3 / 2f, cy + cs / 2f - 12, 3f, ColorUtil.withAlpha(t.text, 120), false);
-        }
-        Render2D.roundedOutline(g, cx, cy, cs, cs, 12, ColorUtil.withAlpha(0xFFFFFFFF, 30));
-        if (track != null) platformBadge(g, t, track.source(), cx + 10, cy + 10);
-
-        // визуализатор поверх низа обложки
-        boolean live = settings.visualizer && player.mode() == PlaybackType.STREAM && player.engine().spectrum().live();
-        player.engine().spectrum().bands(bands);
-        for (int i = 0; i < bands.length; i++) {
-            float k = 1 - (float) Math.exp(-dt * (bands[i] > bandsSmooth[i] ? 22 : 7));
-            bandsSmooth[i] += (bands[i] - bandsSmooth[i]) * k;
-        }
-        if (live) {
-            int vb = bands.length, vw = cs - 24, bw = Math.max(2, vw / vb - 3), vh = 46, vx = cx + 12, vy = cy + cs - 12;
-            Render2D.gradientV(g, cx, cy + cs - 70, cs, 70, 0, ColorUtil.withAlpha(0xFF000000, 150));
-            for (int i = 0; i < vb; i++) {
-                int bh = Math.max(2, Math.round(vh * bandsSmooth[i]));
-                Render2D.roundedRect(g, vx + i * (bw + 3), vy - bh, bw, bh, 1, ColorUtil.withAlpha(lighten(tint, 0.45f), 220));
-            }
-        }
-
-        int ty = cy + cs + 16;
-        if (track == null) {
-            emptyCard(g, t, x, ty, w);
-            return;
-        }
-        // названия
-        int textW = (int) ((w - 40) / screen.HEAD);
-        Render2D.textCrisp(g, Render2D.trim(track.title(), textW), x + 20, ty, screen.HEAD * 0.85f, t.text, false);
-        Render2D.textCrisp(g, Render2D.trim(track.artist() == null || track.artist().isBlank() ? track.source().title : track.artist(), (int) ((w - 40) / screen.TXT)),
-                x + 20, ty + 24, screen.TXT, ColorUtil.withAlpha(t.text, 200), false);
-        MusicCollection col = player.collection();
-        String album = col != null ? (col.kind() == MusicCollection.Kind.ALBUM ? "Альбом · " : "Плейлист · ") + col.title()
-                : track.album() != null ? "Альбом · " + track.album() : track.source().title;
-        Render2D.textCrisp(g, Render2D.trim(album, (int) ((w - 40) / screen.SMALL)), x + 20, ty + 42, screen.SMALL, t.textMuted, false);
-
-        // перемотка
-        int sy = ty + 64, sx = x + 20, sw = w - 40;
-        double dur = player.duration(), pos = player.position();
-        float frac = dragSeek >= 0 ? dragSeek : dur > 0 ? (float) Math.min(1, pos / dur) : 0;
-        boolean seekable = dur > 0 && (player.mode() == PlaybackType.STREAM || player.mode() == PlaybackType.CLIENT);
-        float hv = hover("seek", sx, sy - 6, sw, 16);
-        int th = 4 + Math.round(2 * hv);
-        Render2D.roundedRect(g, sx, sy - th / 2, sw, th, th / 2, ColorUtil.withAlpha(t.text, 40));
-        Render2D.roundedRect(g, sx, sy - th / 2, Math.max(th, Math.round(sw * frac)), th, th / 2, lighten(tint, 0.35f));
-        if (seekable && (hv > 0.05f || dragSeek >= 0)) Render2D.circle(g, sx + Math.round(sw * frac), sy, 5, 0xFFFFFFFF);
-        if (seekable) {
-            screen.hits.add(new OculusMenuScreen.Hit(sx, sy - 8, sw, 16, null,
-                    p -> dragSeek = (float) Math.max(0, Math.min(1, (p[0] - sx) / sw)),
-                    null, () -> { if (dragSeek >= 0) player.seekFraction(dragSeek); dragSeek = -1; }));
-        }
-        String left = time(dragSeek >= 0 ? dragSeek * dur : pos), right = dur > 0 ? time(dur) : "—:—";
-        Render2D.textCrisp(g, left, sx, sy + 9, screen.SMALL, t.textMuted, false);
-        Render2D.textCrisp(g, right, sx + sw - Render2D.width(right) * screen.SMALL, sy + 9, screen.SMALL, t.textMuted, false);
-
-        // управление
-        int by = sy + 40, mid = x + w / 2;
-        boolean playing = player.isPlaying();
-        iconButton(g, t, "shuffle", mid - 128, by - 14, 28, 28, "⇄", player.shuffle(), player::toggleShuffle);
-        drawButton(g, t, "prev", mid - 78, by - 16, 32, 32, () -> player.previous(), (bx, byy, col2) -> icPrev(g, bx, byy, col2));
-        // большая кнопка воспроизведения
-        float hp = hover("play", mid - 24, by - 24, 48, 48);
-        int pr = 24 + Math.round(2 * hp);
-        Render2D.shadow(g, mid - pr, by - pr, pr * 2, pr * 2, pr, 40);
-        Render2D.circle(g, mid, by, pr, 0xFFFFFFFF);
-        int ic = darken(tint, 0.55f);
-        if (playing) { g.fill(mid - 7, by - 9, mid - 2, by + 9, ic); g.fill(mid + 2, by - 9, mid + 7, by + 9, ic); }
-        else tri(g, mid - 6, by - 10, 18, 20, ic, true);
-        screen.hits.add(new OculusMenuScreen.Hit(mid - 24, by - 24, 48, 48, b -> player.togglePlay(), null, null, null));
-        drawButton(g, t, "next", mid + 46, by - 16, 32, 32, () -> player.next(), (bx, byy, col2) -> icNext(g, bx, byy, col2));
-        MusicPlayer.Repeat rep = player.repeat();
-        iconButton(g, t, "repeat", mid + 100, by - 14, 28, 28, rep == MusicPlayer.Repeat.ONE ? "↻¹" : "↻", rep != MusicPlayer.Repeat.OFF, player::cycleRepeat);
-
-        // громкость, очередь, настройки
-        int vy = by + 46;
-        drawButton(g, t, "mute", x + 20, vy - 12, 24, 24, player::toggleMute, (bx, byy, col2) -> icSpeaker(g, bx, byy, col2, settings.muted || settings.volume == 0));
-        int vx = x + 52, vw = w - 52 - 20 - 72;
-        float vol = dragVolume >= 0 ? dragVolume : settings.muted ? 0 : settings.volume;
-        float hvv = hover("vol", vx, vy - 6, vw, 12);
-        Render2D.roundedRect(g, vx, vy - 2, vw, 4, 2, ColorUtil.withAlpha(t.text, 40));
-        Render2D.roundedRect(g, vx, vy - 2, Math.max(4, Math.round(vw * vol)), 4, 2, ColorUtil.withAlpha(t.text, 200));
-        Render2D.circle(g, vx + Math.round(vw * vol), vy, 4 + Math.round(hvv), 0xFFFFFFFF);
-        screen.hits.add(new OculusMenuScreen.Hit(vx - 4, vy - 8, vw + 8, 16, null, p -> {
-            dragVolume = (float) Math.max(0, Math.min(1, (p[0] - vx) / vw));
-            player.setVolume(dragVolume);
-        }, d -> player.setVolume(settings.volume + d.floatValue() * 0.05f), () -> { dragVolume = -1; settings.save(); }));
-        iconButton(g, t, "queue", x + w - 20 - 60, vy - 13, 26, 26, "☰", showQueue, () -> showQueue = !showQueue);
-        iconButton(g, t, "settings", x + w - 20 - 26, vy - 13, 26, 26, "⚙", showSettings, () -> showSettings = !showSettings);
-
-        // подсказка режима
-        String hint = switch (player.mode()) {
-            case CLIENT -> "Звук — в приложении Spotify";
-            case EXTERNAL -> "Звук — во внешнем плеере (" + track.source().title + ")";
-            default -> null;
-        };
-        if (hint != null) Render2D.textCrisp(g, hint, x + 20, vy + 22, screen.SMALL, t.textMuted, false);
-    }
-
-    private void emptyCard(GuiGraphics g, Theme t, int x, int y, int w) {
-        Render2D.textCrisp(g, "Нет музыки", x + 20, y, screen.HEAD * 0.85f, t.text, false);
-        Render2D.textCrisp(g, "Название трека или ссылка — в поле сверху.", x + 20, y + 26, screen.SMALL, t.textMuted, false);
-        int cy = y + 52, cx = x + 20;
-        for (Source s : new Source[]{Source.SPOTIFY, Source.SOUNDCLOUD, Source.YOUTUBE, Source.YOUTUBE_MUSIC, Source.AUDIUS}) {
-            int bw = (int) (Render2D.width(s.title) * screen.SMALL) + 24;
-            if (cx + bw > x + w - 20) { cx = x + 20; cy += 26; }
-            platformBadge(g, t, s, cx, cy);
-            cx += bw + 8;
-        }
-        Render2D.textCrisp(g, "Впиши название (shadowraze, phonk…) — найду и включу в игре.", x + 20, cy + 34, screen.SMALL, t.textMuted, false);
-        Render2D.textCrisp(g, "Ссылки ищутся в открытых источниках. Свои MP3 — «Мои треки».", x + 20, cy + 50, screen.SMALL, t.textMuted, false);
     }
 
     private void cover(GuiGraphics g, Identifier tex, int x, int y, int size, float alpha, float scale) {
@@ -369,26 +314,76 @@ final class MusicPage {
 
     private void platformBadge(GuiGraphics g, Theme t, Source s, int x, int y) {
         int tw = (int) (Render2D.width(s.title) * screen.SMALL);
-        int w = tw + 24, h = 18;
-        Render2D.roundedRect(g, x, y, w, h, 9, ColorUtil.withAlpha(0xFF000000, 150));
-        Render2D.circle(g, x + 9, y + 9, 5, lighten(grey(s.color), 0.35f));
-        Render2D.textCrisp(g, s.title, x + 18, y + 5, screen.SMALL, 0xFFFFFFFF, false);
+        int w = tw + 24, h = 20;
+        Render2D.roundedRect(g, x, y, w, h, 10, ColorUtil.withAlpha(0xFF000000, 140));
+        Render2D.circle(g, x + 10, y + 10, 4, t.glass() ? s.color | 0xFF000000 : lighten(grey(s.color), 0.35f));
+        Render2D.textCrisp(g, s.title, x + 18, y + 10 - 4.5f * screen.SMALL, screen.SMALL, 0xFFFFFFFF, false);
     }
 
-    // --- очередь ---------------------------------------------------------------------------------------
-    private void queuePanel(GuiGraphics g, Theme t, float a, float shown) {
-        int x = X0 + PAD + CARD_W + 14 + Math.round((1 - shown) * 30), y = TOP, w = W - CARD_W - PAD * 2 - 14, h = H - TOP - PAD;
-        Render2D.roundedRect(g, x, y, w, h, 24, ColorUtil.withAlpha(t.panel, Math.round(170 * a)));
-        Render2D.roundedOutline(g, x, y, w, h, 24, ColorUtil.withAlpha(t.border, Math.round(255 * a)));
+    /** «Удар» музыки 0..1 по низким частотам. */
+    private float beat() {
+        if (!settings.visualizer || player.mode() != PlaybackType.STREAM || player.engine() == null) return 0;
+        float s = 0;
+        for (int i = 0; i < 4; i++) s += bandsSmooth[i];
+        return Math.min(1, s / 3f);
+    }
+
+    private static int heartColor(Theme t) { return t.glass() ? 0xFFFF5C8A : t.text; }
+
+    /** Сердечко из двух кругов и треугольника; r — радиус «долей». */
+    static void heart(GuiGraphics g, int cx, int cy, int r, int color) {
+        Render2D.circle(g, cx - r + r / 3, cy - r / 2, r - r / 4, color);
+        Render2D.circle(g, cx + r - r / 3, cy - r / 2, r - r / 4, color);
+        int w = 2 * r + 1, top = cy - r / 2, hh = r + r / 2 + 1;
+        for (int row = 0; row < hh; row++) {
+            int half = Math.round((w / 2f) * (1 - row / (float) hh));
+            g.fill(cx - half, top + row, cx + half + 1, top + row + 1, color);
+        }
+    }
+
+    // ===================================================================================================== плейлист
+    private void queuePanel(GuiGraphics g, Theme t, float a) {
+        int x = X0 + W - LIST_W, y = Y0 + 4, w = LIST_W, h = H - 8;
+        Render2D.roundedRect(g, x, y, w, h, 20, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(14 * a)));
+        Render2D.roundedOutline(g, x, y, w, h, 20, ColorUtil.withAlpha(t.border, Math.round(255 * a)));
         List<MusicTrack> q = player.queue();
         if (q.size() != lastQueueSize) { if (lastQueueSize == 0 || q.size() < lastQueueSize) queueLoadedAt = System.currentTimeMillis(); lastQueueSize = q.size(); }
-        MusicCollection col = player.collection();
-        String head = col != null ? col.title() : "Очередь";
-        Render2D.textCrisp(g, Render2D.trim(head, (int) ((w - 120) / screen.TXT)), x + 16, y + 14, screen.TXT * 1.1f, ColorUtil.withAlpha(t.text, Math.round(255 * a)), false);
-        String count = q.isEmpty() ? "" : player.total() + " " + plural(player.total());
-        Render2D.textCrisp(g, count, x + w - 16 - Render2D.width(count) * screen.SMALL, y + 16, screen.SMALL, t.textMuted, false);
 
-        int top = y + 40, bottom = y + h - 10, rowH = 54, gap = 6;
+        // шапка: обложка плейлиста, название, «Плейлист · N треков · время», кнопки
+        MusicCollection col = player.collection();
+        int hc = 56, hx = x + 16, hy = y + 16;
+        Render2D.roundedRect(g, hx, hy, hc, hc, 12, mixColor(acc(t), tint, 0.5f));
+        String cu = col != null && col.coverUrl() != null ? col.coverUrl() : coverUrl;
+        CoverCache.Cover cc = CoverCache.get(cu);
+        if (cc != null && cc.texture != null) cover(g, cc.texture, hx, hy, hc, a, 1f);
+        else Render2D.textCrisp(g, "♫", hx + hc / 2f - Render2D.width("♫") * 2 / 2f, hy + hc / 2f - 9, 2f, 0xFFFFFFFF, false);
+        String head = col != null ? col.title() : "Очередь";
+        int tx = hx + hc + 12, tw = (int) ((x + w - 16 - tx) / (screen.TXT * 1.25f));
+        Render2D.textCrisp(g, Render2D.trim(head, tw), tx, hy + 6, screen.TXT * 1.25f, t.text, false);
+        long totalMs = 0;
+        for (MusicTrack tr : q) totalMs += Math.max(0, tr.durationMs());
+        String kind = col != null && col.kind() == MusicCollection.Kind.ALBUM ? "Альбом" : "Плейлист";
+        String sub = kind + " · " + player.total() + " " + tracks(player.total()) + (totalMs > 0 ? " · " + longTime(totalMs) : "");
+        Render2D.textCrisp(g, Render2D.trim(sub, (int) ((x + w - 16 - tx) / screen.SMALL)), tx, hy + 24, screen.SMALL, t.textMuted, false);
+        // кнопки
+        int by = hy + 38;
+        iconButton(g, t, "shuffle", tx - 4, by, 24, 22, "⇄", player.shuffle(), player::toggleShuffle);
+        MusicPlayer.Repeat rep = player.repeat();
+        iconButton(g, t, "repeat", tx + 22, by, 24, 22, rep == MusicPlayer.Repeat.ONE ? "↻¹" : "↻", rep != MusicPlayer.Repeat.OFF, player::cycleRepeat);
+        String add = "+ Добавить";
+        int aw = Math.round(Render2D.width(add) * screen.SMALL) + 20, ax = x + w - 16 - 26 - 6 - aw;
+        float ha = hover("add", ax, by, aw, 22);
+        Render2D.roundedRect(g, ax, by, aw, 22, 11, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(20 + 22 * ha)));
+        Render2D.textCrisp(g, add, ax + 10, by + 11 - 4.5f * screen.SMALL, screen.SMALL, t.text, false);
+        screen.hits.add(new OculusMenuScreen.Hit(ax, by, aw, 22, b -> { focused = true; url = ""; }, null, null, null));
+        int mx = x + w - 16 - 26;
+        float hm = hover("qmore", mx, by, 26, 22);
+        Render2D.roundedRect(g, mx, by, 26, 22, 11, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(20 + 22 * hm + (showMore ? 30 : 0))));
+        for (int i = -1; i <= 1; i++) Render2D.circle(g, mx + 13 + i * 5, by + 11, 1, t.text);
+        screen.hits.add(new OculusMenuScreen.Hit(mx, by, 26, 22, b -> { showMore = !showMore; showSettings = false; }, null, null, null));
+
+        int top = hy + hc + 22, bottom = y + h - 8, rowH = 46, gap = 2;
+        g.fill(x + 16, top - 8, x + w - 16, top - 7, t.border);
         int rows = q.size() + (player.hasMore() ? 1 : 0);
         queueMax = Math.max(0, rows * (rowH + gap) - (bottom - top));
         float sc = queueScroll.get();
@@ -397,59 +392,77 @@ final class MusicPage {
         int first = Math.max(0, (int) (sc / (rowH + gap)) - 1);
         int last = Math.min(rows - 1, (int) ((sc + bottom - top) / (rowH + gap)) + 1);
         long now = System.currentTimeMillis();
-        for (int i = first; i <= last; i++) {     // виртуализация: только видимые карточки
+        for (int i = first; i <= last; i++) {
             int ry = top + i * (rowH + gap) - Math.round(sc);
             if (i >= q.size()) {
                 String l = "Загрузка…";
-                Render2D.textCrisp(g, l, x + w / 2f - Render2D.width(l) * screen.SMALL / 2, ry + 20, screen.SMALL, t.textMuted, false);
+                Render2D.textCrisp(g, l, x + w / 2f - Render2D.width(l) * screen.SMALL / 2, ry + 18, screen.SMALL, t.textMuted, false);
                 continue;
             }
-            // появление карточек «волной»
             float ap = Anim.easeOut(Math.min(1, Math.max(0, (now - queueLoadedAt - Math.min(i, 14) * 35) / 300f)));
-            int rx = x + 10 + Math.round((1 - ap) * 16);
-            card(g, t, q.get(i), i, rx, ry, w - 20, rowH, a * ap, top, bottom);
+            row(g, t, q.get(i), i, x + 8 + Math.round((1 - ap) * 16), ry, w - 16, rowH, a * ap, top, bottom);
         }
         Render2D.unscissor(g);
         if (q.isEmpty()) {
-            String l = player.status() == MusicPlayer.Status.LOADING_PLAYLIST ? "Загрузка плейлиста…" : "Пусто";
-            Render2D.textCrisp(g, l, x + w / 2f - Render2D.width(l) * screen.SMALL / 2, y + h / 2f, screen.SMALL, t.textMuted, false);
+            String l = player.status() == MusicPlayer.Status.LOADING_PLAYLIST ? "Загрузка плейлиста…" : "Здесь появятся треки";
+            Render2D.textCrisp(g, l, x + w / 2f - Render2D.width(l) * screen.SMALL / 2, top + 40, screen.SMALL, t.textMuted, false);
+            String l2 = "Ссылка или название — в поле сверху";
+            Render2D.textCrisp(g, l2, x + w / 2f - Render2D.width(l2) * screen.SMALL / 2, top + 58, screen.SMALL, ColorUtil.withAlpha(t.textMuted, 150), false);
+        }
+        if (queueMax > 0) {
+            float view = (bottom - top) / (float) (bottom - top + queueMax);
+            int bh = Math.max(24, Math.round((bottom - top) * view));
+            int bY = top + Math.round((bottom - top - bh) * (sc / queueMax));
+            Render2D.roundedRect(g, x + w - 6, bY, 3, bh, 1, ColorUtil.withAlpha(t.text, 70));
         }
         screen.hits.add(new OculusMenuScreen.Hit(x, top, w, bottom - top, null, null,
                 d -> queueScroll.to(Math.max(0, Math.min(queueMax, queueScroll.target() - d.floatValue() * 46))), null));
     }
 
-    private void card(GuiGraphics g, Theme t, MusicTrack tr, int i, int x, int y, int w, int h, float a, int top, int bottom) {
+    private void row(GuiGraphics g, Theme t, MusicTrack tr, int i, int x, int y, int w, int h, float a, int top, int bottom) {
         boolean cur = i == player.index();
         boolean visible = y + h > top && y < bottom;
-        float hv = visible && screen.mouseY >= top && screen.mouseY < bottom ? hover("card" + i, x, y, w, h) : 0;
+        float hv = visible && screen.mouseY >= top && screen.mouseY < bottom ? hover("row" + i, x, y, w, h) : 0;
         float pulse = i == pulseIndex ? Math.max(0, 1 - (System.currentTimeMillis() - pulseAt) / 450f) : 0;
-        int bg = cur ? ColorUtil.withAlpha(tint, Math.round(110 * a)) : ColorUtil.withAlpha(t.panelAlt, Math.round((120 + 60 * hv) * a));
-        Render2D.roundedRect(g, x, y, w, h, 14, bg);
-        if (cur || pulse > 0) Render2D.roundedOutline(g, x, y, w, h, 14, ColorUtil.withAlpha(lighten(tint, 0.4f), Math.round((cur ? 160 : 0) * a + 200 * pulse)));
+        if (cur) Render2D.roundedRect(g, x, y, w, h, 12, ColorUtil.withAlpha(acc(t), Math.round(60 * a)));
+        else if (hv > 0.01f || pulse > 0) Render2D.roundedRect(g, x, y, w, h, 12, ColorUtil.withAlpha(0xFFFFFFFF, Math.round((16 * hv + 40 * pulse) * a)));
         int alpha = Math.round(255 * a * (tr.available() ? 1 : 0.45f));
-        String num = String.valueOf(i + 1);
-        if (cur && player.isPlaying()) miniEq(g, x + 10, y + h / 2 - 6, lighten(tint, 0.45f), alpha);
-        else Render2D.textCrisp(g, num, x + 18 - Render2D.width(num) * screen.SMALL / 2, y + h / 2f - 4, screen.SMALL, ColorUtil.withAlpha(t.textMuted, alpha), false);
-        int thumb = h - 12;
-        Render2D.roundedRect(g, x + 34, y + 6, thumb, thumb, 6, ColorUtil.withAlpha(darken(tint, 0.3f), alpha));
-        CoverCache.Cover c = visible ? CoverCache.get(tr.coverUrl()) : null;   // обложки — только для видимых карточек
-        if (c != null && c.texture != null) cover(g, c.texture, x + 34, y + 6, thumb, a * (tr.available() ? 1 : 0.45f), 1f);
-        int tx = x + 34 + thumb + 10, tw = (int) ((w - (tx - x) - 60) / screen.TXT);
-        Render2D.textCrisp(g, Render2D.trim(tr.title(), tw), tx, y + 12, screen.TXT, ColorUtil.withAlpha(cur ? 0xFFFFFFFF : t.text, alpha), false);
+        int midY = y + h / 2;
+        if (cur && player.isPlaying()) {
+            if (hv > 0.5f) { g.fill(x + 12, midY - 5, x + 15, midY + 5, t.text); g.fill(x + 18, midY - 5, x + 21, midY + 5, t.text); }
+            else miniEq(g, x + 11, midY - 6, lighten(acc(t), 0.3f), alpha);
+        } else if (hv > 0.5f) tri(g, x + 13, midY - 5, 8, 10, ColorUtil.withAlpha(t.text, alpha), true);
+        else {
+            String num = String.valueOf(i + 1);
+            float ns = screen.SMALL;
+            Render2D.textCrisp(g, num, x + 17 - Render2D.width(num) * ns / 2, midY - 4.5f * ns, ns, ColorUtil.withAlpha(cur ? lighten(acc(t), 0.3f) : t.textMuted, alpha), false);
+        }
+        int thumb = h - 10, thx = x + 34;
+        Render2D.roundedRect(g, thx, y + 5, thumb, thumb, 8, ColorUtil.withAlpha(darken(tint, 0.3f), alpha));
+        CoverCache.Cover c = visible ? CoverCache.get(tr.coverUrl()) : null;
+        if (c != null && c.texture != null) cover(g, c.texture, thx, y + 5, thumb, a * (tr.available() ? 1 : 0.45f), 1f);
+        int tx = thx + thumb + 10, right = 74;
+        int tw = (int) ((w - (tx - x) - right) / screen.TXT);
+        Render2D.textCrisp(g, Render2D.trim(tr.title(), tw), tx, y + 9, screen.TXT, ColorUtil.withAlpha(cur ? lighten(acc(t), 0.45f) : t.text, alpha), false);
         String sub = tr.available() ? (tr.artist() == null || tr.artist().isBlank() ? tr.source().title : tr.artist())
                 : "Недоступно" + (tr.unavailableReason() != null ? " · " + tr.unavailableReason() : "");
-        Render2D.textCrisp(g, Render2D.trim(sub, (int) ((w - (tx - x) - 60) / screen.SMALL)), tx, y + 30, screen.SMALL,
+        Render2D.textCrisp(g, Render2D.trim(sub, (int) ((w - (tx - x) - right) / screen.SMALL)), tx, y + 26, screen.SMALL,
                 ColorUtil.withAlpha(tr.available() ? t.textMuted : t.danger, alpha), false);
         String d = tr.durationMs() > 0 ? time(tr.durationMs() / 1000.0) : "";
-        Render2D.textCrisp(g, d, x + w - 12 - Render2D.width(d) * screen.SMALL, y + h / 2f - 4, screen.SMALL, ColorUtil.withAlpha(t.textMuted, alpha), false);
-        Render2D.circle(g, x + w - 6, y + 8, 2, ColorUtil.withAlpha(lighten(grey(tr.source().color), 0.3f), alpha));
+        Render2D.textCrisp(g, d, x + w - 40 - Render2D.width(d) * screen.SMALL, midY - 4.5f * screen.SMALL, screen.SMALL, ColorUtil.withAlpha(t.textMuted, alpha), false);
+        boolean fav = player.isFavorite(tr);
+        int hx = x + w - 30, hs = 22;
+        float hh = visible ? hover("heart" + i, hx, midY - hs / 2, hs, hs) : 0;
+        heart(g, hx + hs / 2, midY + 1, 4, fav ? heartColor(t) : ColorUtil.withAlpha(t.text, Math.round((60 + 150 * Math.max(hh, hv * 0.6f)) * a)));
         if (visible) {
             final int idx = i;
-            screen.hits.add(new OculusMenuScreen.Hit(x, Math.max(y, top), w, Math.min(y + h, bottom) - Math.max(y, top), b -> {
+            int cy0 = Math.max(y, top), ch = Math.min(y + h, bottom) - cy0;
+            screen.hits.add(new OculusMenuScreen.Hit(x, cy0, w - 34, ch, b -> {
                 pulseIndex = idx;
                 pulseAt = System.currentTimeMillis();
-                player.playIndex(idx);
+                if (idx == player.index()) player.togglePlay(); else player.playIndex(idx);
             }, null, null, null));
+            screen.hits.add(new OculusMenuScreen.Hit(hx, cy0, hs + 8, ch, b -> player.toggleFavorite(tr), null, null, null));
         }
     }
 
@@ -457,39 +470,122 @@ final class MusicPage {
         for (int i = 0; i < 3; i++) {
             float v = 0.35f + 0.65f * (float) Math.abs(Math.sin(time * (5 + i * 2.3) + i));
             int bh = Math.max(2, Math.round(12 * v));
-            g.fill(x + i * 4, y + 12 - bh, x + i * 4 + 2, y + 12, ColorUtil.withAlpha(color, alpha));
+            Render2D.roundedRect(g, x + i * 4, y + 12 - bh, 2, bh, 1, ColorUtil.withAlpha(color, alpha));
         }
     }
 
-    /** Когда очередь скрыта — большой визуализатор / кольца на её месте. */
-    private void bigVisual(GuiGraphics g, Theme t, float a) {
-        int x = X0 + PAD + CARD_W + 14, y = TOP, w = W - CARD_W - PAD * 2 - 14, h = H - TOP - PAD;
-        int cx = x + w / 2, cy = y + h / 2;
-        float beat = beat();
-        for (int i = 0; i < 6; i++) {
-            float r = 40 + i * 26 + (float) Math.sin(time * 0.8 + i) * 4 + beat * 18 * (1 - i / 6f);
-            ring(g, cx, cy, r, 2f, ColorUtil.withAlpha(lighten(tint, 0.3f), Math.round((90 - i * 12) * a)));
+    /** Меню «•••» плейлиста. */
+    private void moreMenu(GuiGraphics g, Theme t, float s) {
+        int w = 200, ih = 28;
+        String[] items = {"♥  Избранное", "▤  Мои треки", "⚙  Настройки музыки", "✕  Очистить очередь"};
+        int h = items.length * ih + 12, x = X0 + W - 16 - w, y = Y0 + 4 + 16 + 38 + 26 + Math.round((1 - s) * 8);
+        int a = Math.round(255 * s);
+        screen.hits.add(new OculusMenuScreen.Hit(X0, Y0, W, H, b -> showMore = false, null, d -> {}, null));
+        Render2D.shadow(g, x, y, w, h, 14, Math.round(90 * s));
+        Render2D.roundedRect(g, x, y, w, h, 14, ColorUtil.withAlpha(0xFF1A1724, Math.min(245, a)));
+        Render2D.roundedOutline(g, x, y, w, h, 14, ColorUtil.withAlpha(t.border, a));
+        for (int i = 0; i < items.length; i++) {
+            int iy = y + 6 + i * ih;
+            float hv = hover("mm" + i, x + 6, iy, w - 12, ih);
+            if (hv > 0.01f) Render2D.roundedRect(g, x + 6, iy, w - 12, ih, 9, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(22 * hv * s)));
+            Render2D.textCrisp(g, items[i], x + 16, iy + ih / 2f - 4.5f * screen.SMALL, screen.SMALL, ColorUtil.withAlpha(i == 3 ? t.danger : t.text, a), false);
+            final int k = i;
+            screen.hits.add(new OculusMenuScreen.Hit(x + 6, iy, w - 12, ih, b -> {
+                showMore = false;
+                switch (k) {
+                    case 0 -> { player.loadFavorites(); queueScroll.snap(0); }
+                    case 1 -> { player.loadLocal(); queueScroll.snap(0); }
+                    case 2 -> showSettings = true;
+                    default -> player.clear();
+                }
+            }, null, null, null));
         }
-        int n = bands.length;
-        for (int i = 0; i < n; i++) {
-            double ang = -Math.PI / 2 + i * Math.PI * 2 / n;
-            float len = 8 + 60 * bandsSmooth[i];
-            int r0 = 190;
-            for (int s = 0; s < len; s += 2) {
-                int px = cx + (int) Math.round(Math.cos(ang) * (r0 + s)), py = cy + (int) Math.round(Math.sin(ang) * (r0 + s));
-                g.fill(px - 1, py - 1, px + 1, py + 1, ColorUtil.withAlpha(lighten(tint, 0.45f), Math.round(200 * a)));
-            }
+    }
+
+    // ===================================================================================================== нижний плеер
+    void drawPlayerBar(GuiGraphics g, Theme t, int x, int y, int w, int h) {
+        tick(t);
+        MusicTrack track = player.display();
+        g.fill(x + 18, y, x + w - 18, y + 1, t.border);
+        int midY = y + h / 2;
+        // слева: обложка, название, сердечко
+        int th = h - 24, tx = x + 20, ty = midY - th / 2;
+        Render2D.roundedRect(g, tx, ty, th, th, 10, mixColor(acc(t), tint, 0.5f));
+        CoverCache.Cover c = CoverCache.get(coverUrl);
+        if (track != null && c != null && c.texture != null) cover(g, c.texture, tx, ty, th, 1f, 1f);
+        else Render2D.textCrisp(g, "♫", tx + th / 2f - Render2D.width("♫") * 1.6f / 2f, ty + th / 2f - 7, 1.6f, 0xFFFFFFFF, false);
+        int nameW = 210, nx = tx + th + 12;
+        String title = track == null ? "Ничего не играет" : track.title();
+        String artist = track == null ? "Музыка в игре — раздел «Музыка»" : (track.artist() == null || track.artist().isBlank() ? track.source().title : track.artist());
+        Render2D.textCrisp(g, Render2D.trim(title, (int) (nameW / screen.TXT)), nx, midY - 13, screen.TXT, t.text, false);
+        Render2D.textCrisp(g, Render2D.trim(artist, (int) (nameW / screen.SMALL)), nx, midY + 4, screen.SMALL, t.textMuted, false);
+        if (track != null) {
+            int hx = nx + nameW + 6, hs = 24;
+            float hh = hover("barheart", hx, midY - hs / 2, hs, hs);
+            heart(g, hx + hs / 2, midY + 1, 5, player.isFavorite(track) ? heartColor(t) : ColorUtil.withAlpha(t.text, Math.round(120 + 135 * hh)));
+            screen.hits.add(new OculusMenuScreen.Hit(hx, midY - hs / 2, hs, hs, b -> player.toggleFavorite(track), null, null, null));
         }
+
+        // центр: управление и перемотка
+        int mid = x + w / 2, cy = midY - 9;
+        iconButton(g, t, "bshuffle", mid - 104, cy - 12, 26, 24, "⇄", player.shuffle(), player::toggleShuffle);
+        drawButton(g, t, "prev", mid - 62, cy - 13, 28, 26, player::previous, (bx, byy, col2) -> icPrev(g, bx, byy, col2));
+        float hp = hover("play", mid - 17, cy - 17, 34, 34);
+        int pr = 16 + Math.round(1.5f * hp);
+        Render2D.circle(g, mid, cy, pr, 0xFFFFFFFF);
+        int ic = 0xFF141218;
+        if (player.isPlaying()) { g.fill(mid - 5, cy - 6, mid - 1, cy + 7, ic); g.fill(mid + 2, cy - 6, mid + 6, cy + 7, ic); }
+        else tri(g, mid - 4, cy - 7, 12, 14, ic, true);
+        screen.hits.add(new OculusMenuScreen.Hit(mid - 17, cy - 17, 34, 34, b -> player.togglePlay(), null, null, null));
+        drawButton(g, t, "next", mid + 34, cy - 13, 28, 26, player::next, (bx, byy, col2) -> icNext(g, bx, byy, col2));
+        MusicPlayer.Repeat rep = player.repeat();
+        iconButton(g, t, "brepeat", mid + 78, cy - 12, 26, 24, rep == MusicPlayer.Repeat.ONE ? "↻¹" : "↻", rep != MusicPlayer.Repeat.OFF, player::cycleRepeat);
+
+        int sw = Math.min(460, w - 2 * (nameW + 140)), sx = mid - sw / 2, sy = midY + 19;
+        double dur = player.duration(), pos = player.position();
+        float frac = dragSeek >= 0 ? dragSeek : dur > 0 ? (float) Math.min(1, pos / dur) : 0;
+        boolean seekable = dur > 0 && (player.mode() == PlaybackType.STREAM || player.mode() == PlaybackType.CLIENT);
+        float hv = hover("seek", sx, sy - 6, sw, 12);
+        int tk = 4 + Math.round(hv);
+        Render2D.roundedRect(g, sx, sy - tk / 2, sw, tk, tk / 2, ColorUtil.withAlpha(t.text, 40));
+        Render2D.roundedRect(g, sx, sy - tk / 2, Math.max(tk, Math.round(sw * frac)), tk, tk / 2, lighten(acc(t), 0.15f));
+        if (seekable) Render2D.circle(g, sx + Math.round(sw * frac), sy, 4 + Math.round(hv), 0xFFFFFFFF);
+        if (seekable) screen.hits.add(new OculusMenuScreen.Hit(sx, sy - 7, sw, 14, null,
+                p -> dragSeek = (float) Math.max(0, Math.min(1, (p[0] - sx) / sw)),
+                null, () -> { if (dragSeek >= 0) player.seekFraction(dragSeek); dragSeek = -1; }));
+        String left = time(dragSeek >= 0 ? dragSeek * dur : pos), right = dur > 0 ? time(dur) : "0:00";
+        Render2D.textCrisp(g, left, sx - 10 - Render2D.width(left) * screen.SMALL, sy - 4.5f * screen.SMALL, screen.SMALL, t.textMuted, false);
+        Render2D.textCrisp(g, right, sx + sw + 10, sy - 4.5f * screen.SMALL, screen.SMALL, t.textMuted, false);
+
+        // справа: громкость и переход в раздел «Музыка»
+        int gx = x + w - 20 - 26;
+        boolean onMusic = MenuState.page == MenuState.Page.MUSIC;
+        float hg = hover("grid", gx, midY - 13, 26, 26);
+        if (hg > 0.01f || onMusic) Render2D.roundedRect(g, gx, midY - 13, 26, 26, 8, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(18 * hg + (onMusic ? 22 : 0))));
+        int gc = onMusic ? lighten(acc(t), 0.3f) : ColorUtil.withAlpha(t.text, 210);
+        for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) Render2D.roundedRect(g, gx + 7 + i * 7, midY - 6 + j * 7, 5, 5, 1, gc);
+        screen.hits.add(new OculusMenuScreen.Hit(gx, midY - 13, 26, 26, b -> MenuState.page = MenuState.Page.MUSIC, null, null, null));
+        int vw = 100, vx = gx - 14 - vw;
+        drawButton(g, t, "mute", vx - 30, midY - 12, 24, 24, player::toggleMute, (bx, byy, col2) -> icSpeaker(g, bx, byy, col2, settings.muted || settings.volume == 0));
+        float vol = dragVolume >= 0 ? dragVolume : settings.muted ? 0 : settings.volume;
+        float hvv = hover("vol", vx, midY - 6, vw, 12);
+        Render2D.roundedRect(g, vx, midY - 2, vw, 4, 2, ColorUtil.withAlpha(t.text, 40));
+        Render2D.roundedRect(g, vx, midY - 2, Math.max(4, Math.round(vw * vol)), 4, 2, lighten(acc(t), 0.15f));
+        Render2D.circle(g, vx + Math.round(vw * vol), midY, 4 + Math.round(hvv), 0xFFFFFFFF);
+        screen.hits.add(new OculusMenuScreen.Hit(vx - 4, midY - 8, vw + 8, 16, null, p -> {
+            dragVolume = (float) Math.max(0, Math.min(1, (p[0] - vx) / vw));
+            player.setVolume(dragVolume);
+        }, d -> player.setVolume(settings.volume + d.floatValue() * 0.05f), () -> { dragVolume = -1; settings.save(); }));
     }
 
     // --- настройки ---------------------------------------------------------------------------------------
     private void settingsPopup(GuiGraphics g, Theme t, float s) {
-        int w = 320, h = Math.min(430, H - Y0 - 12), x = X0 + PAD + CARD_W - w + 10, y = H - 8 - h + Math.round((1 - s) * 14);
+        int w = 330, h = Math.min(430, H - 8), x = X0 + W - w - 8, y = Y0 + 4 + Math.round((1 - s) * 10);
         int a = Math.round(255 * s);
         // клик мимо — закрыть
-        screen.hits.add(new OculusMenuScreen.Hit(X0, Y0 + 1, W, H - Y0 - 1, b -> showSettings = false, null, d -> {}, null));
+        screen.hits.add(new OculusMenuScreen.Hit(0, 0, OculusMenuScreen.DESIGN_W, OculusMenuScreen.DESIGN_H, b -> showSettings = false, null, d -> {}, null));
         Render2D.shadow(g, x, y, w, h, 14, Math.round(90 * s));
-        Render2D.roundedRect(g, x, y, w, h, 14, ColorUtil.withAlpha(t.background, Math.min(250, a)));
+        Render2D.roundedRect(g, x, y, w, h, 14, ColorUtil.withAlpha(0xFF1A1724, Math.min(248, a)));
         Render2D.roundedOutline(g, x, y, w, h, 14, ColorUtil.withAlpha(t.border, a));
         screen.hits.add(new OculusMenuScreen.Hit(x, y, w, h, b -> {}, null, d -> {}, null));   // клики внутри не закрывают
         Render2D.textCrisp(g, "Настройки музыки", x + 16, y + 14, screen.TXT * 1.1f, ColorUtil.withAlpha(t.text, a), false);
@@ -573,7 +669,7 @@ final class MusicPage {
 
     private void iconButton(GuiGraphics g, Theme t, String id, int x, int y, int w, int h, String glyph, boolean active, Runnable action) {
         drawButton(g, t, id, x, y, w, h, action, (cx, cy, col) -> {
-            int c = active ? lighten(tint, 0.5f) : col;
+            int c = active ? lighten(t.accent, 0.3f) : col;
             float gw = Render2D.width(glyph) * screen.TXT;
             Render2D.textCrisp(g, glyph, cx - gw / 2f, cy - 4 * screen.TXT, screen.TXT, c, false);
             if (active) Render2D.circle(g, cx, cy + h / 2 - 2, 2, c);
@@ -609,6 +705,17 @@ final class MusicPage {
         if (sec <= 0 || Double.isNaN(sec)) return "0:00";
         int s = (int) sec;
         return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format("%d:%02d", s / 60, s % 60);
+    }
+
+    private static String tracks(int n) {
+        int m = n % 100, k = n % 10;
+        if (m >= 11 && m <= 14) return "треков";
+        return k == 1 ? "трек" : k >= 2 && k <= 4 ? "трека" : "треков";
+    }
+
+    private static String longTime(long ms) {
+        long min = Math.round(ms / 60000.0);
+        return min >= 60 ? (min / 60) + " ч " + (min % 60) + " мин" : min + " мин";
     }
 
     private static String plural(int n) {

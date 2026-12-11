@@ -48,6 +48,9 @@ public final class MusicSettings {
     /** Папка своих треков; пусто — config/oculusvisuals/music. */
     public String localFolder = "";
 
+    /** Избранное (сердечки) — свой плейлист. */
+    public java.util.List<milk.oculusvisuals.music.model.MusicTrack> favorites = new java.util.ArrayList<>();
+
     // --- последняя сессия
     public String lastUrl = "";
     public int lastIndex = 0;
@@ -70,7 +73,7 @@ public final class MusicSettings {
         try {
             if (Files.exists(f)) {
                 MusicSettings s = GSON.fromJson(Files.readString(f, StandardCharsets.UTF_8), MusicSettings.class);
-                if (s != null) return s;
+                if (s != null) { if (s.favorites == null) s.favorites = new java.util.ArrayList<>(); return s; }
             }
         } catch (Exception e) {
             OculusVisuals.LOGGER.warn("music.json не прочитан: {}", e.toString());

@@ -82,11 +82,11 @@ class UtilTest {
 
     @Test
     void themes() {
-        assertSame(Theme.MONO, Theme.byName("нет такой"));
+        assertSame(Theme.GLASS, Theme.byName("нет такой"));
         assertEquals("Ночь", Theme.byName("Ночь").name());
         Theme t = Theme.CLAUDE.withAccent(0xFF112233);
         assertEquals(0xFF112233, t.accent);
         assertEquals(0x112233, t.accentSoft & 0xFFFFFF);
-        assertEquals(8, Theme.ALL.size());
+        assertEquals(9, Theme.ALL.size());
     }
 }

@@ -143,6 +143,7 @@ public final class MusicPlayer {
     private void load(String url, boolean autoplay, int startIndex, double startPos) {
         if (url == null || url.isBlank()) { fail(MusicError.INVALID_LINK); return; }
         if (url.equals("local:")) { loadLocal(); return; }
+        if (url.equals("fav:")) { loadFavorites(autoplay, startIndex, startPos); return; }
         long token = ++loadToken;
         sourceUrl = url.trim();
         error = null;
@@ -253,6 +254,42 @@ public final class MusicPlayer {
 
     private boolean emptyLocal;
     public boolean emptyLocal() { return emptyLocal; }
+
+    // ------------------------------------------------------------------ избранное
+    public boolean isFavorite(MusicTrack t) {
+        if (t == null) return false;
+        for (MusicTrack f : settings.favorites) if (f.id().equals(t.id())) return true;
+        return false;
+    }
+
+    public void toggleFavorite(MusicTrack t) {
+        if (t == null) return;
+        if (!settings.favorites.removeIf(f -> f.id().equals(t.id()))) settings.favorites.add(0, t);
+        settings.save();
+    }
+
+    public boolean favoritesOpen() { return "fav:".equals(sourceUrl); }
+
+    /** Избранное как плейлист. */
+    public void loadFavorites() { loadFavorites(settings.autoplay, 0, 0); }
+
+    private void loadFavorites(boolean autoplay, int startIndex, double startPos) {
+        ++loadToken;
+        error = null;
+        if (settings.favorites.isEmpty()) { fail(MusicError.UNAVAILABLE); return; }
+        stopPlayback();
+        queue.clear();
+        queue.addAll(settings.favorites);
+        collection = new MusicCollection("fav:all", milk.oculusvisuals.music.model.Source.CUSTOM, MusicCollection.Kind.PLAYLIST,
+                "Избранное", "", settings.favorites.get(0).coverUrl(), queue.size(), null, null);
+        total = queue.size();
+        nextOffset = -1;
+        sourceUrl = "fav:";
+        rebuildOrder();
+        settings.lastUrl = "fav:";
+        settings.save();
+        afterQueue(autoplay, Math.min(startIndex, queue.size() - 1), startPos);
+    }
 
     /** Следующая страница большого плейлиста (по мере прокрутки). */
     public void loadMore() { loadMore(null); }

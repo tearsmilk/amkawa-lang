@@ -37,7 +37,8 @@ public final class Render2D {
     private static Component ui(String s) { return Component.literal(s).withStyle(STYLES[3]); }
 
     private static void draw(GuiGraphics g, String s, int x, int y, int color, boolean shadow) {
-        if (prettyFont) {
+        if (prettyFont) { SmoothFont.draw(g, s, x, y, 1f, color, shadow); return; }
+        if (false) {
             float ppu = Math.abs(g.pose().m00()) * (float) Minecraft.getInstance().getWindow().getGuiScale();
             g.drawString(font(), Component.literal(s).withStyle(styleFor(ppu)), x, y, color, shadow);
         } else {
@@ -169,6 +170,7 @@ public final class Render2D {
     /** Текст без размытия внутри масштабированной матрицы: точка переводится в экранные пиксели и округляется, а шрифт
      *  рисуется с чистым масштабом (кратным 0,5, не меньше 1), чтобы глифы ложились на пиксели. */
     public static void textCrisp(GuiGraphics g, String s, float x, float y, float scale, int color, boolean shadow) {
+        if (prettyFont) { SmoothFont.draw(g, s, x, y, scale, color, shadow); return; }
         var pose = g.pose();
         float m = pose.m00();
         org.joml.Vector2f p = pose.transformPosition(new org.joml.Vector2f(x, y));
@@ -197,13 +199,21 @@ public final class Render2D {
         return Math.max(1f, Math.round(effective * 2f) / 2f);
     }
 
-    public static int width(String s) { return prettyFont ? font().width(ui(s)) : font().width(s); }
+    public static int width(String s) { return prettyFont ? (int) Math.ceil(SmoothFont.width(s)) : font().width(s); }
+
+    /** Точная (дробная) ширина в единицах GUI. */
+    public static float widthF(String s) { return prettyFont ? SmoothFont.width(s) : font().width(s); }
     public static int lineHeight() { return font().lineHeight; }
 
     public static String trim(String s, int maxWidth) {
         if (width(s) <= maxWidth) return s;
         int room = Math.max(0, maxWidth - width("…"));
-        String t = prettyFont ? font().substrByWidth(ui(s), room).getString() : font().plainSubstrByWidth(s, room);
+        String t;
+        if (prettyFont) {
+            int n = s.length();
+            while (n > 0 && SmoothFont.width(s.substring(0, n)) > room) n--;
+            t = s.substring(0, n);
+        } else t = font().plainSubstrByWidth(s, room);
         return t + "…";
     }
 

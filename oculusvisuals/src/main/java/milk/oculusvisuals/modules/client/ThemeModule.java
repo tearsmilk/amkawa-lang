@@ -11,7 +11,7 @@ import milk.oculusvisuals.core.theme.ThemeManager;
 
 /** Тема интерфейса: палитра, свой акцент, размытие и затемнение за меню. */
 public class ThemeModule extends Module {
-    private final SelectSetting theme = add(new SelectSetting("Оформление", "", Theme.MONO.name(), Theme.ALL.stream().map(Theme::name).toArray(String[]::new)).onChange(v -> refresh()));
+    private final SelectSetting theme = add(new SelectSetting("Тема окна", "", Theme.GLASS.name(), Theme.ALL.stream().map(Theme::name).toArray(String[]::new)).onChange(v -> refresh()));
     private final BooleanSetting prettyFont = add(new BooleanSetting("Шрифт Comfortaa", "Гладкий шрифт интерфейса вместо пиксельного майнкрафтовского", true)
             .onChange(v -> milk.oculusvisuals.core.render.Render2D.prettyFont = v));
     private final BooleanSetting customAccent = add(new BooleanSetting("Свой акцент", "", false).onChange(v -> refresh()));
@@ -28,7 +28,7 @@ public class ThemeModule extends Module {
 
     @Override public boolean defaultEnabled() { return true; }
     @Override public void onEnable() { refresh(); }
-    @Override public void onDisable() { ThemeManager.set(Theme.MONO); }
+    @Override public void onDisable() { ThemeManager.set(Theme.GLASS); }
 
     private void refresh() {
         milk.oculusvisuals.core.render.Render2D.prettyFont = prettyFont.on();

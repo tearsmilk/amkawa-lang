@@ -52,13 +52,21 @@ public final class Theme {
             0xF2F2F2F7, 0xFFFFFFFF, 0xFFEDEDF0, 0x14000000,
             0xFF1C1C1E, 0xFF8E8E93, 0xFF111111, 0x1F000000, 0xFFE0453A, 0xFF3A3A3C, true);
 
-    public static final java.util.List<Theme> ALL = java.util.List.of(MONO, MONO_LIGHT, BLACK, CLAUDE, NIGHT, MILK, SAKURA, OCEAN);
+    /** Стекло: полупрозрачное тёмное окно поверх размытого мира, белый текст, фиолетовый акцент. */
+    public static final Theme GLASS = new Theme("Стекло",
+            0xC0161320, 0x1CFFFFFF, 0x12FFFFFF, 0x24FFFFFF,
+            0xFFFFFFFF, 0xFFB9B3CC, 0xFF8B5CF6, 0x408B5CF6, 0xFFFF6B81, 0xFF6EE7B7, false);
+
+    public static final java.util.List<Theme> ALL = java.util.List.of(GLASS, MONO, MONO_LIGHT, BLACK, CLAUDE, NIGHT, MILK, SAKURA, OCEAN);
 
     public static Theme byName(String name) {
         for (Theme t : ALL) if (t.name.equals(name)) return t;
         if ("Чёрная 75 %".equals(name)) return BLACK;
-        return MONO;
+        return GLASS;
     }
+
+    /** Полупрозрачная («стеклянная») тема: панели рисуются поверх размытого мира. */
+    public boolean glass() { return (panel >>> 24) < 0x80; }
 
     /** Подсветка строки под курсором: на тёмных темах — белый 8 %, на светлых — панель. */
     public int hover() { return light ? panelAlt : 0x14FFFFFF; }
