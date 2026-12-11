@@ -38,6 +38,16 @@ public class ThemeModule extends Module {
         ThemeManager.set(t.withOpacity(opacity.getInt() / 100f));
     }
 
+    public String themeName() { return theme.get(); }
+    public void setTheme(String name) { theme.set(name); }
+    /** Свой акцент или null (акцент темы). */
+    public Integer accentOverride() { return customAccent.on() ? accent.get() | 0xFF000000 : null; }
+    public void setAccent(Integer argb) {
+        if (argb == null) customAccent.set(false);
+        else { accent.set(argb | 0xFF000000); customAccent.set(true); }
+        refresh();
+    }
+
     public boolean blur() { return isEnabled() && blur.on(); }
     public int dim() { return isEnabled() ? dim.getInt() : 64; }
 

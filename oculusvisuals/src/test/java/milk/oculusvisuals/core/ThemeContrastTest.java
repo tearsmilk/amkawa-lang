@@ -36,7 +36,7 @@ class ThemeContrastTest {
     void defaultThemeIsMono() {
         Theme t = Theme.byName("нет такой");
         assertSame(Theme.GLASS, t);
-        assertEquals(0xFFFFFFFF, Theme.GLASS.onAccent());
+        assertEquals(0xFF111111, Theme.GLASS.onAccent());       // белый акцент — тёмный текст на нём
         assertEquals(0xFF111111, Theme.MONO.onAccent());       // на белом акценте — тёмный текст
         assertEquals(0xFFFFFFFF, Theme.BLACK.onAccent());
         Theme o = Theme.BLACK.withOpacity(0.75f);

@@ -52,10 +52,10 @@ public final class Theme {
             0xF2F2F2F7, 0xFFFFFFFF, 0xFFEDEDF0, 0x14000000,
             0xFF1C1C1E, 0xFF8E8E93, 0xFF111111, 0x1F000000, 0xFFE0453A, 0xFF3A3A3C, true);
 
-    /** Стекло: полупрозрачное тёмное окно поверх размытого мира, белый текст, фиолетовый акцент. */
-    public static final Theme GLASS = new Theme("Стекло",
-            0xC0161320, 0x1CFFFFFF, 0x12FFFFFF, 0x24FFFFFF,
-            0xFFFFFFFF, 0xFFB9B3CC, 0xFF8B5CF6, 0x408B5CF6, 0xFFFF6B81, 0xFF6EE7B7, false);
+    /** Liquid Glass: монохромное стекло — полупрозрачное графитовое окно поверх размытого мира, белый текст и акцент. */
+    public static final Theme GLASS = new Theme("Liquid Glass",
+            0xA8141416, 0x1CFFFFFF, 0x12FFFFFF, 0x2EFFFFFF,
+            0xFFFFFFFF, 0xFFB8B8C0, 0xFFF2F2F5, 0x33FFFFFF, 0xFFFF6B6B, 0xFFE5E5EA, false);
 
     public static final java.util.List<Theme> ALL = java.util.List.of(GLASS, MONO, MONO_LIGHT, BLACK, CLAUDE, NIGHT, MILK, SAKURA, OCEAN);
 
