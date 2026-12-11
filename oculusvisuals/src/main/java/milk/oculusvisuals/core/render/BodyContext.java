@@ -37,7 +37,7 @@ public record BodyContext(PoseStack ps, SubmitNodeCollector collector, AvatarRen
     public void toBodyUnmirrored() {
         model.root().translateAndRotate(ps);
         model.body.translateAndRotate(ps);
-        ps.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(180f));
+        ps.rotate(com.mojang.math.Axis.ZP.rotationDegrees(180f));
     }
 
     /** Надето что-то на грудь (броня) — косметику на спине отодвигаем. */

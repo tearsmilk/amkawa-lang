@@ -1,20 +1,16 @@
 package milk.oculusvisuals.core.render;
 
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.DepthTestFunction;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import milk.oculusvisuals.OculusVisuals;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
@@ -45,15 +41,7 @@ public final class SdfFont {
     private static final float EM = 9.4f;        // кегль при масштабе 1
     private static final float BASELINE = 7.1f;  // базовая линия от верха строки
 
-    static final RenderPipeline TEXT = RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "pipeline/text"))
-            .withVertexShader(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "core/ov_text"))
-            .withFragmentShader(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "core/ov_text"))
-            .withSampler("Sampler0")
-            .withBlend(BlendFunction.TRANSLUCENT)
-            .withVertexFormat(Gfx.TEXT_FORMAT, VertexFormat.Mode.QUADS)
-            .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
-            .build();
+    static final RenderPipeline TEXT = OvPipelines.TEXT;
 
     private static final class Tex extends DynamicTexture {
         Tex(NativeImage img) {
@@ -84,6 +72,7 @@ public final class SdfFont {
 
     /** Шрифт загружен и работает. */
     public static boolean ready() {
+        if (!OvPipelines.ready(TEXT)) return false;
         if (info != null) return true;
         if (failed) return false;
         try (InputStream in = SdfFont.class.getResourceAsStream("/assets/oculusvisuals/font/inter-medium.ttf")) {
@@ -161,14 +150,14 @@ public final class SdfFont {
     }
 
     /** Текст: (x, y) — верх строки в текущей матрице, scale — множитель размера. */
-    public static void draw(GuiGraphics g, String s, float x, float y, float scale, int color, boolean shadow) {
+    public static void draw(GuiGraphicsExtractor g, String s, float x, float y, float scale, int color, boolean shadow) {
         color = Gfx.applyAlpha(color);
         if (s == null || s.isEmpty() || (color >>> 24) == 0) return;
         if (shadow) run(g, s, x + 0.7f * scale, y + 0.7f * scale, scale, (color & 0xFF000000) | ((color >> 2) & 0x3F3F3F));
         run(g, s, x, y, scale, color);
     }
 
-    private static void run(GuiGraphics g, String s, float x, float y, float scale, int color) {
+    private static void run(GuiGraphicsExtractor g, String s, float x, float y, float scale, int color) {
         float em = EM * scale, base = y + BASELINE * scale, pen = x;
         List<float[]> quads = new ArrayList<>(s.length());
         for (int i = 0; i < s.length(); ) {
@@ -182,7 +171,7 @@ public final class SdfFont {
                 pose.pushMatrix();
                 pose.translate(pen, y + (LINE * scale - LINE * scale) / 2f);
                 pose.scale(scale, scale);
-                g.drawString(Minecraft.getInstance().font, ch, 0, 0, color, false);
+                g.text(Minecraft.getInstance().font, ch, 0, 0, color, false);
                 pose.popMatrix();
                 pen += Minecraft.getInstance().font.width(ch) * scale;
                 continue;
@@ -201,7 +190,7 @@ public final class SdfFont {
         ScreenRectangle bounds = new ScreenRectangle(bx, by, (int) Math.ceil(pen + 2) - bx, (int) Math.ceil(y + LINE * scale * 1.5f + 2) - by).transformMaxBounds(pose);
         if (scissor != null) bounds = scissor.intersection(bounds);
         if (bounds == null) return;
-        g.guiRenderState.submitGuiElement(new TextState(pose, quads, color,
+        g.guiRenderState.addGuiElement(new TextState(pose, quads, color,
                 TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler()), Gfx.currentClip(), scissor, bounds));
     }
 

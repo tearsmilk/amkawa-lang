@@ -1,20 +1,14 @@
 package milk.oculusvisuals.core.render;
 
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.DepthTestFunction;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormatElement;
-import milk.oculusvisuals.OculusVisuals;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.vertex.VertexFormatElement;
 import milk.oculusvisuals.mixin.BufferBuilderAccessor;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import org.joml.Matrix3x2f;
 import org.joml.Vector2f;
 import org.lwjgl.system.MemoryUtil;
@@ -33,45 +27,7 @@ import java.util.Deque;
 public final class Gfx {
     private Gfx() {}
 
-    private static int freeId(int from) {
-        for (int i = from; i >= 7; i--) if (VertexFormatElement.byId(i) == null) return i;
-        throw new IllegalStateException("нет свободного номера атрибута вершины");
-    }
-
-    static final VertexFormatElement RECT = VertexFormatElement.register(freeId(30), 3, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.UV, 4);
-    static final VertexFormatElement RADIUS = VertexFormatElement.register(freeId(29), 4, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.UV, 4);
-    static final VertexFormatElement EXTRA = VertexFormatElement.register(freeId(28), 5, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.UV, 4);
-    static final VertexFormatElement CLIP = VertexFormatElement.register(freeId(27), 6, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.UV, 4);
-    static final VertexFormatElement CLIP_STYLE = VertexFormatElement.register(freeId(26), 7, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.UV, 4);
-
-    static final VertexFormat FORMAT = VertexFormat.builder()
-            .add("Position", VertexFormatElement.POSITION)
-            .add("Color", VertexFormatElement.COLOR)
-            .add("UV0", VertexFormatElement.UV0)
-            .add("OvRect", RECT)
-            .add("OvRadius", RADIUS)
-            .add("OvExtra", EXTRA)
-            .add("OvClip", CLIP)
-            .add("OvClipStyle", CLIP_STYLE)
-            .build();
-
-    /** Формат текста SdfFont: обычные позиция / UV / цвет + та же обрезка по скруглённой панели. */
-    static final VertexFormat TEXT_FORMAT = VertexFormat.builder()
-            .add("Position", VertexFormatElement.POSITION)
-            .add("UV0", VertexFormatElement.UV0)
-            .add("Color", VertexFormatElement.COLOR)
-            .add("OvClip", CLIP)
-            .add("OvClipStyle", CLIP_STYLE)
-            .build();
-
-    static final RenderPipeline SHAPE = RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "pipeline/shape"))
-            .withVertexShader(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "core/ov_shape"))
-            .withFragmentShader(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "core/ov_shape"))
-            .withBlend(BlendFunction.TRANSLUCENT)
-            .withVertexFormat(FORMAT, VertexFormat.Mode.QUADS)
-            .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
-            .build();
+    static final RenderPipeline SHAPE = OvPipelines.SHAPE;
 
     // виды фигур (OvExtra.x в шейдере)
     private static final int BOX = 0, ARC = 1, TRIANGLE = 2, SEGMENT = 3, HEART = 4;
@@ -88,7 +44,7 @@ public final class Gfx {
      * Обрезать всё, что рисуется дальше (фигуры и текст SdfFont), по скруглённому прямоугольнику текущей матрицы с
      * мягким затуханием к верхнему и нижнему краю: прокручиваемый список «растворяется» у краёв панели, а не режется.
      */
-    public static void pushClip(GuiGraphics g, float x, float y, float w, float h, float radius, float fadeTop, float fadeBottom) {
+    public static void pushClip(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float fadeTop, float fadeBottom) {
         Matrix3x2f m = g.pose();
         Vector2f a = m.transformPosition(new Vector2f(x, y)), b = m.transformPosition(new Vector2f(x + w, y + h));
         float k = (float) Math.hypot(m.m00(), m.m01());
@@ -120,60 +76,63 @@ public final class Gfx {
         return Math.round((color >>> 24) * alpha) << 24 | (color & 0xFFFFFF);
     }
 
+    /** Записать свой атрибут (четыре float) в текущую вершину, если он есть в формате. */
+    static void putVec4(VertexConsumer vc, String name, float a, float b, float c, float d) {
+        if (!(vc instanceof BufferBuilderAccessor acc)) return;
+        long base = acc.oculus$vertexPointer();
+        if (base == -1L) return;
+        VertexFormatElement e = acc.oculus$format().getElement(name);
+        if (e == null) return;
+        long p = base + e.offset();
+        MemoryUtil.memPutFloat(p, a);
+        MemoryUtil.memPutFloat(p + 4, b);
+        MemoryUtil.memPutFloat(p + 8, c);
+        MemoryUtil.memPutFloat(p + 12, d);
+    }
+
     static void putClip(VertexConsumer vc, float[] c) {
-        if (vc instanceof BufferBuilderAccessor a) {
-            long p = a.oculus$beginElement(CLIP);
-            if (p != -1L) {
-                MemoryUtil.memPutFloat(p, c[0]);
-                MemoryUtil.memPutFloat(p + 4, c[1]);
-                MemoryUtil.memPutFloat(p + 8, c[2]);
-                MemoryUtil.memPutFloat(p + 12, c[3]);
-            }
-            long q = a.oculus$beginElement(CLIP_STYLE);
-            if (q != -1L) {
-                MemoryUtil.memPutFloat(q, c[4]);
-                MemoryUtil.memPutFloat(q + 4, c[5]);
-                MemoryUtil.memPutFloat(q + 8, c[6]);
-                MemoryUtil.memPutFloat(q + 12, 0f);
-            }
-        }
+        putVec4(vc, "OvClip", c[0], c[1], c[2], c[3]);
+        putVec4(vc, "OvClipStyle", c[4], c[5], c[6], 0f);
     }
 
     /** Выключатель на случай, если видеокарта не собрала шейдер: тогда рисуем по-старому. */
     public static boolean enabled = true;
 
+    /** Свой шейдер фигур собран (иначе Render2D рисует по-старому). */
+    public static boolean active() { return enabled && OvPipelines.ready(SHAPE); }
+
     private static float guiScale() { return (float) Minecraft.getInstance().getWindow().getGuiScale(); }
 
     // ------------------------------------------------------------------------------------------------ API
-    public static void rect(GuiGraphics g, float x, float y, float w, float h, float radius, int color) {
+    public static void rect(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int color) {
         shape(g, x, y, w, h, radius, radius, radius, radius, color, color, color, color, 0, 0);
     }
 
-    public static void outline(GuiGraphics g, float x, float y, float w, float h, float radius, float thickness, int color) {
+    public static void outline(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float thickness, int color) {
         shape(g, x, y, w, h, radius, radius, radius, radius, color, color, color, color, thickness, 0);
     }
 
     /** Градиент по углам: левый верхний, правый верхний, правый нижний, левый нижний. */
-    public static void gradient(GuiGraphics g, float x, float y, float w, float h, float radius, int tl, int tr, int br, int bl) {
+    public static void gradient(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, int tl, int tr, int br, int bl) {
         shape(g, x, y, w, h, radius, radius, radius, radius, tl, tr, br, bl, 0, 0);
     }
 
-    public static void circle(GuiGraphics g, float cx, float cy, float r, int color) {
+    public static void circle(GuiGraphicsExtractor g, float cx, float cy, float r, int color) {
         shape(g, cx - r, cy - r, r * 2, r * 2, r, r, r, r, color, color, color, color, 0, 0);
     }
 
-    public static void ring(GuiGraphics g, float cx, float cy, float r, float thickness, int color) {
+    public static void ring(GuiGraphicsExtractor g, float cx, float cy, float r, float thickness, int color) {
         shape(g, cx - r, cy - r, r * 2, r * 2, r, r, r, r, color, color, color, color, thickness, 0);
     }
 
     /** Мягкая тень / свечение под фигурой: softness — радиус размытия края в единицах GUI. */
-    public static void shadow(GuiGraphics g, float x, float y, float w, float h, float radius, float softness, int color) {
+    public static void shadow(GuiGraphicsExtractor g, float x, float y, float w, float h, float radius, float softness, int color) {
         shape(g, x, y, w, h, radius + softness * 0.5f, radius + softness * 0.5f, radius + softness * 0.5f, radius + softness * 0.5f,
                 color, color, color, color, 0, softness);
     }
 
     /** Дуга окружности (центр, радиус по оси линии, толщина): от угла startDeg по часовой на sweepDeg, концы скруглены. */
-    public static void arc(GuiGraphics g, float cx, float cy, float r, float thickness, float startDeg, float sweepDeg, int color) {
+    public static void arc(GuiGraphicsExtractor g, float cx, float cy, float r, float thickness, float startDeg, float sweepDeg, int color) {
         if (sweepDeg <= 0.01f) return;
         float e = r + thickness / 2;
         float a0 = (float) Math.toRadians(startDeg), sw = (float) Math.toRadians(Math.min(360f, sweepDeg));
@@ -181,29 +140,29 @@ public final class Gfx {
     }
 
     /** Отрезок заданной толщины со скруглёнными концами. */
-    public static void line(GuiGraphics g, float x1, float y1, float x2, float y2, float thickness, int color) {
+    public static void line(GuiGraphicsExtractor g, float x1, float y1, float x2, float y2, float thickness, int color) {
         capsule(g, x1, y1, x2, y2, thickness, 0, color);
     }
 
     /** «Капсула» — отрезок толщины thickness; border > 0 — только её контур такой толщины. */
-    public static void capsule(GuiGraphics g, float x1, float y1, float x2, float y2, float thickness, float border, int color) {
+    public static void capsule(GuiGraphicsExtractor g, float x1, float y1, float x2, float y2, float thickness, float border, int color) {
         float h = thickness / 2, x = Math.min(x1, x2) - h, y = Math.min(y1, y2) - h, w = Math.abs(x2 - x1) + thickness, hh = Math.abs(y2 - y1) + thickness;
         float cx = x + w / 2, cy = y + hh / 2;
         submit(g, x, y, w, hh, new float[]{x1 - cx, y1 - cy, x2 - cx, y2 - cy}, new float[]{SEGMENT, thickness, 0, 0}, solid(color), border, 0);
     }
 
     /** Ломаная из отрезков (x0, y0, x1, y1, …) — стыки скруглены, поэтому выглядит как одна линия. */
-    public static void polyline(GuiGraphics g, float thickness, int color, float... pts) {
+    public static void polyline(GuiGraphicsExtractor g, float thickness, int color, float... pts) {
         for (int i = 0; i + 3 < pts.length; i += 2) line(g, pts[i], pts[i + 1], pts[i + 2], pts[i + 3], thickness, color);
     }
 
     /** Треугольник по трём точкам; round — скругление углов (фигура раздувается на round наружу). */
-    public static void triangle(GuiGraphics g, float ax, float ay, float bx, float by, float qx, float qy, float round, int color) {
+    public static void triangle(GuiGraphicsExtractor g, float ax, float ay, float bx, float by, float qx, float qy, float round, int color) {
         triangle(g, ax, ay, bx, by, qx, qy, round, 0, color);
     }
 
     /** Треугольник; border > 0 — только контур такой толщины. */
-    public static void triangle(GuiGraphics g, float ax, float ay, float bx, float by, float qx, float qy, float round, float border, int color) {
+    public static void triangle(GuiGraphicsExtractor g, float ax, float ay, float bx, float by, float qx, float qy, float round, float border, int color) {
         float x0 = Math.min(ax, Math.min(bx, qx)) - round, y0 = Math.min(ay, Math.min(by, qy)) - round;
         float x1 = Math.max(ax, Math.max(bx, qx)) + round, y1 = Math.max(ay, Math.max(by, qy)) + round;
         float cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
@@ -211,20 +170,20 @@ public final class Gfx {
     }
 
     /** Сердце: (cx, cy) — центр, size — ширина; border > 0 — контур такой толщины, иначе заливка. */
-    public static void heart(GuiGraphics g, float cx, float cy, float size, float border, int color) {
+    public static void heart(GuiGraphicsExtractor g, float cx, float cy, float size, float border, int color) {
         float s = size / 1.2072f, hw = 0.6036f * s, hh = 0.5518f * s;
         submit(g, cx - hw, cy - hh, hw * 2, hh * 2, new float[]{s, 0, 0, 0}, new float[]{HEART, 0, 0, 0}, solid(color), border, 0);
     }
 
     private static int[] solid(int c) { return new int[]{c, c, c, c}; }
 
-    public static void shape(GuiGraphics g, float x, float y, float w, float h, float rtl, float rtr, float rbr, float rbl,
+    public static void shape(GuiGraphicsExtractor g, float x, float y, float w, float h, float rtl, float rtr, float rbr, float rbl,
                              int ctl, int ctr, int cbr, int cbl, float border, float softness) {
         submit(g, x, y, w, h, new float[]{Math.max(0, rtl), Math.max(0, rtr), Math.max(0, rbr), Math.max(0, rbl)}, new float[]{BOX, 0, 0, 0}, new int[]{ctl, ctr, cbr, cbl}, border, softness);
     }
 
     /** Общая отправка фигуры: (x, y, w, h) — рамка фигуры, params / extra — параметры вида (см. ov_shape.fsh). */
-    private static void submit(GuiGraphics g, float x, float y, float w, float h, float[] params, float[] extra, int[] c, float border, float softness) {
+    private static void submit(GuiGraphicsExtractor g, float x, float y, float w, float h, float[] params, float[] extra, int[] c, float border, float softness) {
         if (w <= 0 || h <= 0) return;
         for (int i = 0; i < 4; i++) c[i] = applyAlpha(c[i]);
         if (((c[0] | c[1] | c[2] | c[3]) >>> 24) == 0) return;
@@ -236,7 +195,7 @@ public final class Gfx {
         ScreenRectangle bounds = new ScreenRectangle(bx, by, (int) Math.ceil(x + w + pad) - bx, (int) Math.ceil(y + h + pad) - by).transformMaxBounds(pose);
         if (scissor != null) bounds = scissor.intersection(bounds);
         if (bounds == null) return;
-        g.guiRenderState.submitGuiElement(new ShapeState(pose, x, y, w, h, pad, params, extra, c, border, softness, clip, scissor, bounds));
+        g.guiRenderState.addGuiElement(new ShapeState(pose, x, y, w, h, pad, params, extra, c, border, softness, clip, scissor, bounds));
     }
 
     private record ShapeState(Matrix3x2f pose, float x, float y, float w, float h, float pad, float[] r, float[] e, int[] c,
@@ -252,29 +211,9 @@ public final class Gfx {
 
         private void vertex(VertexConsumer vc, float cx, float cy, float lx, float ly, int color) {
             vc.addVertexWith2DPose(pose, cx + lx, cy + ly).setColor(color).setUv(lx, ly);
-            if (vc instanceof BufferBuilderAccessor a) {
-                long p = a.oculus$beginElement(RECT);
-                if (p != -1L) {
-                    MemoryUtil.memPutFloat(p, w / 2);
-                    MemoryUtil.memPutFloat(p + 4, h / 2);
-                    MemoryUtil.memPutFloat(p + 8, border);
-                    MemoryUtil.memPutFloat(p + 12, soft);
-                }
-                long q = a.oculus$beginElement(RADIUS);
-                if (q != -1L) {
-                    MemoryUtil.memPutFloat(q, r[0]);
-                    MemoryUtil.memPutFloat(q + 4, r[1]);
-                    MemoryUtil.memPutFloat(q + 8, r[2]);
-                    MemoryUtil.memPutFloat(q + 12, r[3]);
-                }
-                long t = a.oculus$beginElement(EXTRA);
-                if (t != -1L) {
-                    MemoryUtil.memPutFloat(t, e[0]);
-                    MemoryUtil.memPutFloat(t + 4, e[1]);
-                    MemoryUtil.memPutFloat(t + 8, e[2]);
-                    MemoryUtil.memPutFloat(t + 12, e[3]);
-                }
-            }
+            putVec4(vc, "OvRect", w / 2, h / 2, border, soft);
+            putVec4(vc, "OvRadius", r[0], r[1], r[2], r[3]);
+            putVec4(vc, "OvExtra", e[0], e[1], e[2], e[3]);
             putClip(vc, clip);
         }
 

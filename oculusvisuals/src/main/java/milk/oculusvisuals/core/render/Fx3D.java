@@ -1,13 +1,11 @@
 package milk.oculusvisuals.core.render;
 
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import milk.oculusvisuals.OculusVisuals;
 import milk.oculusvisuals.core.util.ColorUtil;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
-import net.minecraft.client.renderer.RenderPipelines;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
@@ -23,11 +21,7 @@ import org.joml.Vector3fc;
 public final class Fx3D {
     private Fx3D() {}
 
-    static final RenderPipeline GLOW_PIPELINE = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "pipeline/glow"))
-            .withBlend(BlendFunction.LIGHTNING)
-            .withCull(false)
-            .build();
+    static final RenderPipeline GLOW_PIPELINE = OvPipelines.GLOW;
 
     static final RenderType GLOW = RenderType.create("oculusvisuals_glow", RenderSetup.builder(GLOW_PIPELINE).createRenderSetup());
 

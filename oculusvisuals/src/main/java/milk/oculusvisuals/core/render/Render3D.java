@@ -3,8 +3,7 @@ package milk.oculusvisuals.core.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import milk.oculusvisuals.core.util.ColorUtil;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
-import net.minecraft.client.renderer.MultiBufferSource;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
@@ -49,8 +48,8 @@ public final class Render3D {
         return ctx.consumers().getBuffer(RenderTypes.debugQuads());
     }
 
-    public static VertexConsumer lines(MultiBufferSource src) { return src.getBuffer(RenderTypes.lines()); }
-    public static VertexConsumer quads(MultiBufferSource src) { return src.getBuffer(RenderTypes.debugQuads()); }
+    public static VertexConsumer lines(Buffers src) { return src.getBuffer(RenderTypes.lines()); }
+    public static VertexConsumer quads(Buffers src) { return src.getBuffer(RenderTypes.debugQuads()); }
 
     public static final float LINE_WIDTH = 2.0f;
 

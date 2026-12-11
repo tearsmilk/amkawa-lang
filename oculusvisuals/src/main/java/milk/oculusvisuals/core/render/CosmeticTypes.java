@@ -1,9 +1,7 @@
 package milk.oculusvisuals.core.render;
 
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import milk.oculusvisuals.OculusVisuals;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
@@ -20,17 +18,9 @@ import net.minecraft.resources.Identifier;
 public final class CosmeticTypes {
     private CosmeticTypes() {}
 
-    private static final RenderPipeline SOLID_PIPELINE = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "pipeline/cosmetic_solid"))
-            .withDepthWrite(true)
-            .withCull(false)
-            .build();
+    private static final RenderPipeline SOLID_PIPELINE = OvPipelines.COSMETIC_SOLID;
 
-    private static final RenderPipeline GLOW_PIPELINE = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "pipeline/cosmetic_glow"))
-            .withBlend(BlendFunction.LIGHTNING)
-            .withDepthWrite(false)
-            .build();
+    private static final RenderPipeline GLOW_PIPELINE = OvPipelines.COSMETIC_GLOW;
 
     private static final RenderType SOLID = RenderType.create("oculusvisuals_cosmetic_solid",
             RenderSetup.builder(SOLID_PIPELINE).sortOnUpload().createRenderSetup());

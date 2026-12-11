@@ -1,18 +1,19 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <oculusvisuals:ov_clip.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <oculusvisuals:ov_clip.glsl>
 
-in vec4 vColor;
-in vec2 vLocal;
-in vec2 vGui;
-flat in vec4 vRect;
-flat in vec4 vRadius;
-flat in vec4 vExtra;
-flat in vec4 vClip;
-flat in vec4 vClipStyle;
+layout(location = 0) in vec4 vColor;
+layout(location = 1) in vec2 vLocal;
+layout(location = 2) in vec2 vGui;
+layout(location = 3) flat in vec4 vRect;
+layout(location = 4) flat in vec4 vRadius;
+layout(location = 5) flat in vec4 vExtra;
+layout(location = 6) flat in vec4 vClip;
+layout(location = 7) flat in vec4 vClipStyle;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 const float PI2 = 6.28318530718;
 

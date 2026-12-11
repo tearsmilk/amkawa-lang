@@ -3,7 +3,7 @@ package milk.oculusvisuals.core.render;
 import milk.oculusvisuals.core.util.ColorUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
@@ -36,38 +36,38 @@ public final class Render2D {
 
     private static Component ui(String s) { return Component.literal(s).withStyle(STYLES[3]); }
 
-    private static void draw(GuiGraphics g, String s, int x, int y, int color, boolean shadow) {
+    private static void draw(GuiGraphicsExtractor g, String s, int x, int y, int color, boolean shadow) {
         if (prettyFont) { if (SdfFont.ready()) SdfFont.draw(g, s, x, y, 1f, color, shadow); else SmoothFont.draw(g, s, x, y, 1f, color, shadow); return; }
         if (false) {
             float ppu = Math.abs(g.pose().m00()) * (float) Minecraft.getInstance().getWindow().getGuiScale();
-            g.drawString(font(), Component.literal(s).withStyle(styleFor(ppu)), x, y, color, shadow);
+            g.text(font(), Component.literal(s).withStyle(styleFor(ppu)), x, y, color, shadow);
         } else {
-            g.drawString(font(), s, x, y, color, shadow);
+            g.text(font(), s, x, y, color, shadow);
         }
     }
 
-    public static void rect(GuiGraphics g, int x, int y, int w, int h, int color) {
+    public static void rect(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
         if (w <= 0 || h <= 0 || ColorUtil.alpha(color) == 0) return;
         g.fill(x, y, x + w, y + h, color);
     }
 
     /** Размер одной единицы текущей матрицы в пикселях экрана. */
-    private static float pxScale(GuiGraphics g) {
+    private static float pxScale(GuiGraphicsExtractor g) {
         float m = Math.abs(g.pose().m00());
         return m < 0.01f ? 1f : m * (float) Minecraft.getInstance().getWindow().getGuiScale();
     }
 
-    private static int px(GuiGraphics g, float units) { return Math.max(1, Math.round(units * pxScale(g))); }
+    private static int px(GuiGraphicsExtractor g, float units) { return Math.max(1, Math.round(units * pxScale(g))); }
 
     /** Четверть текстуры (2·n × 2·n) в прямоугольник (x, y, s, s). qx/qy — 0 или 1 (левая/правая, верх/низ). */
-    private static void quarter(GuiGraphics g, net.minecraft.resources.Identifier tex, int x, int y, int s, int n, int qx, int qy, int color) {
+    private static void quarter(GuiGraphicsExtractor g, net.minecraft.resources.Identifier tex, int x, int y, int s, int n, int qx, int qy, int color) {
         g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, tex, x, y, qx * n, qy * n, s, s, n, n, n * 2, n * 2, color);
     }
 
     /** Скруглённый прямоугольник со сглаженными углами: крест из заливок + четыре угла-текстуры, без щелей. */
-    public static void roundedRect(GuiGraphics g, int x, int y, int w, int h, int radius, int color) {
+    public static void roundedRect(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int color) {
         if (w <= 0 || h <= 0 || ColorUtil.alpha(color) == 0) return;
-        if (Gfx.enabled) { Gfx.rect(g, x, y, w, h, Math.min(radius, Math.min(w, h) / 2f), color); return; }
+        if (Gfx.active()) { Gfx.rect(g, x, y, w, h, Math.min(radius, Math.min(w, h) / 2f), color); return; }
         int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
         if (r == 0) { g.fill(x, y, x + w, y + h, color); return; }
         g.fill(x + r, y, x + w - r, y + h, color);
@@ -82,9 +82,9 @@ public final class Render2D {
     }
 
     /** Тонкая сглаженная обводка (1 единица) того же скругления. */
-    public static void roundedOutline(GuiGraphics g, int x, int y, int w, int h, int radius, int color) {
+    public static void roundedOutline(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int color) {
         if (w <= 0 || h <= 0 || ColorUtil.alpha(color) == 0) return;
-        if (Gfx.enabled) { Gfx.outline(g, x, y, w, h, Math.min(radius, Math.min(w, h) / 2f), 1f, color); return; }
+        if (Gfx.active()) { Gfx.outline(g, x, y, w, h, Math.min(radius, Math.min(w, h) / 2f), 1f, color); return; }
         int r = Math.max(1, Math.min(radius, Math.min(w, h) / 2));
         g.fill(x + r, y, x + w - r, y + 1, color);
         g.fill(x + r, y + h - 1, x + w - r, y + h, color);
@@ -98,29 +98,29 @@ public final class Render2D {
         quarter(g, tex, x + w - r, y + h - r, r, n, 1, 1, color);
     }
 
-    public static void gradientV(GuiGraphics g, int x, int y, int w, int h, int top, int bottom) {
+    public static void gradientV(GuiGraphicsExtractor g, int x, int y, int w, int h, int top, int bottom) {
         if (w <= 0 || h <= 0) return;
-        if (Gfx.enabled) { Gfx.gradient(g, x, y, w, h, 0, top, top, bottom, bottom); return; }
+        if (Gfx.active()) { Gfx.gradient(g, x, y, w, h, 0, top, top, bottom, bottom); return; }
         g.fillGradient(x, y, x + w, y + h, top, bottom);
     }
 
     /** Горизонтальный градиент — полосами по 1 px. */
-    public static void gradientH(GuiGraphics g, int x, int y, int w, int h, int left, int right) {
+    public static void gradientH(GuiGraphicsExtractor g, int x, int y, int w, int h, int left, int right) {
         if (w <= 0 || h <= 0) return;
-        if (Gfx.enabled) { Gfx.gradient(g, x, y, w, h, 0, left, right, right, left); return; }
+        if (Gfx.active()) { Gfx.gradient(g, x, y, w, h, 0, left, right, right, left); return; }
         for (int i = 0; i < w; i++) {
             g.fill(x + i, y, x + i + 1, y + h, ColorUtil.lerp(left, right, i / (float) Math.max(1, w - 1)));
         }
     }
 
-    public static void outline(GuiGraphics g, int x, int y, int w, int h, int color) {
-        g.renderOutline(x, y, w, h, color);
+    public static void outline(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+        g.outline(x, y, w, h, color);
     }
 
     /** Мягкая тень вокруг панели (гауссоподобный спад), внутри панели не рисуется. */
-    public static void shadow(GuiGraphics g, int x, int y, int w, int h, int radius, int strength) {
+    public static void shadow(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int strength) {
         if (strength <= 0 || w <= 0 || h <= 0) return;
-        if (Gfx.enabled) { Gfx.shadow(g, x, y + 3, w, h, Math.min(radius, Math.min(w, h) / 2f), 12, ColorUtil.argb(Math.min(255, Math.round(strength * 1.4f)), 0, 0, 0)); return; }
+        if (Gfx.active()) { Gfx.shadow(g, x, y + 3, w, h, Math.min(radius, Math.min(w, h) / 2f), 12, ColorUtil.argb(Math.min(255, Math.round(strength * 1.4f)), 0, 0, 0)); return; }
         int r = Math.max(1, Math.min(radius, Math.min(w, h) / 2));
         int s = 10;
         int n = px(g, r), sp = px(g, s), c = r + s, nc = n + sp;
@@ -143,28 +143,28 @@ public final class Render2D {
         }
     }
 
-    public static void text(GuiGraphics g, String s, int x, int y, int color) {
+    public static void text(GuiGraphicsExtractor g, String s, int x, int y, int color) {
         draw(g, s, x, y, color, false);
     }
 
-    public static void textShadow(GuiGraphics g, String s, int x, int y, int color) {
+    public static void textShadow(GuiGraphicsExtractor g, String s, int x, int y, int color) {
         draw(g, s, x, y, color, true);
     }
 
-    public static void text(GuiGraphics g, String s, int x, int y, int color, boolean shadow) {
+    public static void text(GuiGraphicsExtractor g, String s, int x, int y, int color, boolean shadow) {
         draw(g, s, x, y, color, shadow);
     }
 
-    public static void textCentered(GuiGraphics g, String s, int cx, int y, int color, boolean shadow) {
+    public static void textCentered(GuiGraphicsExtractor g, String s, int cx, int y, int color, boolean shadow) {
         draw(g, s, cx - width(s) / 2, y, color, shadow);
     }
 
-    public static void textRight(GuiGraphics g, String s, int rightX, int y, int color, boolean shadow) {
+    public static void textRight(GuiGraphicsExtractor g, String s, int rightX, int y, int color, boolean shadow) {
         draw(g, s, rightX - width(s), y, color, shadow);
     }
 
     /** Текст, масштабированный через матрицу (для дробных размеров). */
-    public static void textScaled(GuiGraphics g, String s, float x, float y, float scale, int color, boolean shadow) {
+    public static void textScaled(GuiGraphicsExtractor g, String s, float x, float y, float scale, int color, boolean shadow) {
         g.pose().pushMatrix();
         g.pose().translate(x, y);
         g.pose().scale(scale, scale);
@@ -174,7 +174,7 @@ public final class Render2D {
 
     /** Текст без размытия внутри масштабированной матрицы: точка переводится в экранные пиксели и округляется, а шрифт
      *  рисуется с чистым масштабом (кратным 0,5, не меньше 1), чтобы глифы ложились на пиксели. */
-    public static void textCrisp(GuiGraphics g, String s, float x, float y, float scale, int color, boolean shadow) {
+    public static void textCrisp(GuiGraphicsExtractor g, String s, float x, float y, float scale, int color, boolean shadow) {
         if (prettyFont) { if (SdfFont.ready()) SdfFont.draw(g, s, x, y, scale, color, shadow); else SmoothFont.draw(g, s, x, y, scale, color, shadow); return; }
         var pose = g.pose();
         float m = pose.m00();
@@ -225,14 +225,14 @@ public final class Render2D {
     }
 
     /** Полоса прогресса со скруглением. */
-    public static void bar(GuiGraphics g, int x, int y, int w, int h, float fraction, int back, int fill) {
+    public static void bar(GuiGraphicsExtractor g, int x, int y, int w, int h, float fraction, int back, int fill) {
         roundedRect(g, x, y, w, h, h / 2, back);
         int fw = Math.round(w * Math.max(0, Math.min(1, fraction)));
         if (fw > 0) roundedRect(g, x, y, Math.max(fw, Math.min(w, h)), h, h / 2, fill);
     }
 
     /** Полоса с градиентом слева направо. */
-    public static void barGradient(GuiGraphics g, int x, int y, int w, int h, float fraction, int back, int from, int to) {
+    public static void barGradient(GuiGraphicsExtractor g, int x, int y, int w, int h, float fraction, int back, int from, int to) {
         roundedRect(g, x, y, w, h, h / 2, back);
         int fw = Math.round(w * Math.max(0, Math.min(1, fraction)));
         if (fw <= 0) return;
@@ -245,17 +245,17 @@ public final class Render2D {
     }
 
     /** Заполненный круг. */
-    public static void circle(GuiGraphics g, int cx, int cy, int radius, int color) {
+    public static void circle(GuiGraphicsExtractor g, int cx, int cy, int radius, int color) {
         if (radius <= 0 || ColorUtil.alpha(color) == 0) return;
-        if (Gfx.enabled) { Gfx.circle(g, cx, cy, radius, color); return; }
+        if (Gfx.active()) { Gfx.circle(g, cx, cy, radius, color); return; }
         int n = px(g, radius);
         g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, Shapes.disk(n), cx - radius, cy - radius, 0, 0,
                 radius * 2, radius * 2, n * 2, n * 2, n * 2, n * 2, color);
     }
 
     /** Кольцо (дуга в долях 0..1 от верха по часовой): шейдерная дуга, без шейдера — шагами по 1 px. */
-    public static void ring(GuiGraphics g, float cx, float cy, float radius, float thickness, float fraction, int color) {
-        if (Gfx.enabled) { Gfx.arc(g, cx, cy, radius - thickness / 2f, thickness, -90f, 360f * Math.max(0, Math.min(1, fraction)), color); return; }
+    public static void ring(GuiGraphicsExtractor g, float cx, float cy, float radius, float thickness, float fraction, int color) {
+        if (Gfx.active()) { Gfx.arc(g, cx, cy, radius - thickness / 2f, thickness, -90f, 360f * Math.max(0, Math.min(1, fraction)), color); return; }
         int steps = (int) Math.max(24, radius * 8);
         int n = (int) Math.round(steps * Math.max(0, Math.min(1, fraction)));
         for (int i = 0; i < n; i++) {
@@ -268,6 +268,6 @@ public final class Render2D {
         }
     }
 
-    public static void scissor(GuiGraphics g, int x, int y, int w, int h) { g.enableScissor(x, y, x + w, y + h); }
-    public static void unscissor(GuiGraphics g) { g.disableScissor(); }
+    public static void scissor(GuiGraphicsExtractor g, int x, int y, int w, int h) { g.enableScissor(x, y, x + w, y + h); }
+    public static void unscissor(GuiGraphicsExtractor g) { g.disableScissor(); }
 }

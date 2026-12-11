@@ -1,15 +1,13 @@
 package milk.oculusvisuals.core.fx;
 
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import milk.oculusvisuals.OculusVisuals;
 import milk.oculusvisuals.core.render.Render3D;
 import milk.oculusvisuals.core.util.ColorUtil;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import milk.oculusvisuals.core.render.WorldRenderContext;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
@@ -28,11 +26,7 @@ public final class FxRender {
     private FxRender() {}
 
     /** Аддитивное смешивание (как у молнии): светящиеся точки, ореолы, лучи. Глубину не пишет. */
-    private static final RenderPipeline GLOW_PIPELINE = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "pipeline/world_glow"))
-            .withBlend(BlendFunction.LIGHTNING)
-            .withCull(false)
-            .build();
+    private static final RenderPipeline GLOW_PIPELINE = milk.oculusvisuals.core.render.OvPipelines.GLOW;
     private static final RenderType GLOW = RenderType.create("oculusvisuals_world_glow",
             RenderSetup.builder(GLOW_PIPELINE).createRenderSetup());
 
@@ -53,7 +47,7 @@ public final class FxRender {
         long frame = mc.getFrameTimeNs();
         if (frame == lightFrame) return lightCache;
         lightFrame = frame;
-        var cam = mc.gameRenderer.getMainCamera();
+        var cam = mc.gameRenderer.mainCamera();
         BlockPos pos = BlockPos.containing(cam.position());
         float block = mc.level.getBrightness(LightLayer.BLOCK, pos) / 15f;
         float sky = mc.level.getBrightness(LightLayer.SKY, pos) / 15f;

@@ -2,9 +2,9 @@ package milk.oculusvisuals.core.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -151,7 +151,7 @@ public final class SmoothFont {
     }
 
     /** Текст с верхним левым углом (x, y) в текущей матрице и множителем размера scale. */
-    public static void draw(GuiGraphics g, String s, float x, float y, float scale, int color, boolean shadow) {
+    public static void draw(GuiGraphicsExtractor g, String s, float x, float y, float scale, int color, boolean shadow) {
         if (s == null || s.isEmpty() || (color >>> 24) == 0) return;
         if (shadow) drawRun(g, s, x, y, scale, shadowColor(color), 1);
         drawRun(g, s, x, y, scale, color, 0);
@@ -161,7 +161,7 @@ public final class SmoothFont {
         return (c & 0xFF000000) | ((c >> 2) & 0x3F3F3F);
     }
 
-    private static void drawRun(GuiGraphics g, String s, float x, float y, float scale, int color, int shadowPx) {
+    private static void drawRun(GuiGraphicsExtractor g, String s, float x, float y, float scale, int color, int shadowPx) {
         var pose = g.pose();
         float gs = guiScale();
         float m = pose.m00();
@@ -187,7 +187,7 @@ public final class SmoothFont {
                 pose.pushMatrix();
                 pose.translate(Math.round(pen), top);
                 pose.scale(k, k);
-                g.drawString(mc, ch, 0, 0, color, false);
+                g.text(mc, ch, 0, 0, color, false);
                 pose.popMatrix();
                 pen += mc.width(ch) * k;
                 continue;

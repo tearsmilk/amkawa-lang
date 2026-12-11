@@ -1,6 +1,6 @@
 package milk.oculusvisuals.core.fx;
 
-import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -67,7 +67,7 @@ public final class PostFx {
                 java.util.Arrays.fill(PARAMS, 0f);
                 e.postParams(PARAMS);
                 upload(chain, PARAMS);
-                chain.process(mc.getMainRenderTarget(), pool);
+                chain.process(mc.gameRenderer.mainRenderTarget(), pool);
             } catch (Exception ex) {
                 BROKEN.add(id);
                 OculusVisuals.LOGGER.error("Пост-эффект {} отключён из-за ошибки", id, ex);

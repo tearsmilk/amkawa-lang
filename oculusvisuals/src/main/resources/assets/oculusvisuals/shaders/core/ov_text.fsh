@@ -1,18 +1,19 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <oculusvisuals:ov_clip.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <oculusvisuals:ov_clip.glsl>
 
 // Текст из карты расстояний (SDF): в альфе атласа — расстояние до контура буквы, 0.5 — сам контур.
 uniform sampler2D Sampler0;
 
-in vec2 texCoord0;
-in vec4 vertexColor;
-in vec2 vGui;
-flat in vec4 vClip;
-flat in vec4 vClipStyle;
+layout(location = 0) in vec2 texCoord0;
+layout(location = 1) in vec4 vertexColor;
+layout(location = 2) in vec2 vGui;
+layout(location = 3) flat in vec4 vClip;
+layout(location = 4) flat in vec4 vClipStyle;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 const float EDGE = 0.5;
 const float BOLDEN = 0.035;   // чуть толще контура — мелкий текст не «рассыпается»

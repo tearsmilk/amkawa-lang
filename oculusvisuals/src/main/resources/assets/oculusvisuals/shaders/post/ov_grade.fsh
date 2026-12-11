@@ -1,10 +1,11 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
 // OculusVisuals: цветокоррекция. P0 = экспозиция, контраст, насыщенность, сила; P1 = температура, оттенок, виньетка, подъём теней
 
 uniform sampler2D InSampler;
 
-in vec2 texCoord;
+layout(location = 0) in vec2 texCoord;
 
 layout(std140) uniform OvFx {
     vec4 P0;
@@ -13,7 +14,7 @@ layout(std140) uniform OvFx {
     vec4 P3;
 };
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec3 src = texture(InSampler, texCoord).rgb;

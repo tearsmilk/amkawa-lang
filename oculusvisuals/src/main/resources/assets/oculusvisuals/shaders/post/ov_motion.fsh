@@ -1,10 +1,11 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
 // OculusVisuals: размытие движения накоплением. P0.x = доля прошлого кадра
 uniform sampler2D InSampler;
 uniform sampler2D PrevSampler;
 
-in vec2 texCoord;
+layout(location = 0) in vec2 texCoord;
 
 layout(std140) uniform OvFx {
     vec4 P0;
@@ -13,7 +14,7 @@ layout(std140) uniform OvFx {
     vec4 P3;
 };
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec3 cur = texture(InSampler, texCoord).rgb;
