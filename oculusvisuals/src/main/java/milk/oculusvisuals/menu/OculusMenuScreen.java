@@ -7,6 +7,7 @@ import milk.oculusvisuals.core.hud.HudModule;
 import milk.oculusvisuals.core.module.Module;
 import milk.oculusvisuals.core.module.ModuleCategory;
 import milk.oculusvisuals.core.module.ModuleRegistry;
+import milk.oculusvisuals.core.render.Gfx;
 import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.*;
 import milk.oculusvisuals.core.theme.Theme;
@@ -87,7 +88,8 @@ public class OculusMenuScreen extends Screen {
         open.to(1f);
         // окно по центру: до 90 % ширины и 88 % высоты экрана; текст рисует свой рендер шрифта,
         // поэтому масштаб может быть любым — буквы растеризуются сразу в нужном размере
-        scale = Math.max(0.3f, Math.min(width * 0.9f / DESIGN_W, height * 0.88f / DESIGN_H));
+        float k = maximized ? 0.98f : 0.9f;
+        scale = Math.max(0.3f, Math.min(width * k / DESIGN_W, height * (maximized ? 0.97f : 0.88f) / DESIGN_H));
         TXT = Render2D.prettyFont ? TXT_D : crisp(TXT_D); SMALL = Render2D.prettyFont ? SMALL_D : crisp(SMALL_D);
         HEAD = Render2D.prettyFont ? HEAD_D : crisp(HEAD_D); LOGO = HEAD * 1.3f;
         ox = Math.round((width - DESIGN_W * scale) / 2f);
@@ -152,27 +154,41 @@ public class OculusMenuScreen extends Screen {
     static final int CX0 = SIDE_W, CY0 = HEADER_H, CX1 = DESIGN_W - 18, CY1 = DESIGN_H - PLAYER_H - 8;
     private double bubbleTime;
 
-    /** Стеклянное окно: полупрозрачная заливка поверх размытого мира, мягкие цветные пузыри, блик сверху. */
+    /** Стеклянное окно: полупрозрачная заливка поверх размытого мира, мягкие блики, светлая кромка. */
     private void drawWindow(GuiGraphics g, Theme t, int fade) {
-        Render2D.shadow(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, Math.min(fade, 120));
-        Render2D.roundedRect(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, withA(t.background, Math.min(fade, ColorUtil.alpha(t.background))));
+        Gfx.shadow(g, 0, 8, DESIGN_W, DESIGN_H, RADIUS, 28, ColorUtil.argb(Math.min(fade, 140), 0, 0, 0));
+        int bg = withA(t.background, Math.min(fade, ColorUtil.alpha(t.background)));
         if (t.glass()) {
+            // стекло: сверху чуть светлее, снизу темнее
+            Gfx.gradient(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, ColorUtil.lerp(bg, withA(0xFF3A3A40, ColorUtil.alpha(bg)), 0.35f),
+                    ColorUtil.lerp(bg, withA(0xFF2A2A30, ColorUtil.alpha(bg)), 0.25f), bg, bg);
             bubbleTime += 0.016;
-            Render2D.scissor(g, RADIUS, RADIUS / 2, DESIGN_W - RADIUS * 2, DESIGN_H - RADIUS);
-            int[][] b = {{160, 120, 150}, {980, 90, 130}, {620, 520, 190}, {1040, 470, 110}, {90, 560, 120}};
+            Render2D.scissor(g, 0, 0, DESIGN_W, DESIGN_H);
+            int[][] b = {{150, 110, 170}, {990, 80, 150}, {640, 560, 220}, {1060, 520, 120}, {70, 600, 140}};
             for (int i = 0; i < b.length; i++) {
                 double ph = bubbleTime * (0.15 + i * 0.03) + i * 1.9;
-                int bx = b[i][0] + (int) Math.round(Math.sin(ph) * 30), by = b[i][1] + (int) Math.round(Math.cos(ph * 0.8) * 22), br = b[i][2];
-                int col = i % 2 == 0 ? t.accent : 0xFFEC4899;
-                for (int k = 0; k < 4; k++) Render2D.circle(g, bx, by, br - k * br / 5, ColorUtil.withAlpha(col, Math.round(5 * fade / 255f)));
+                float bx = b[i][0] + (float) Math.sin(ph) * 30, by = b[i][1] + (float) Math.cos(ph * 0.8) * 22, br = b[i][2];
+                int col = i % 2 == 0 ? 0xFFFFFFFF : t.accent;
+                Gfx.shadow(g, bx - br * 0.6f, by - br * 0.6f, br * 1.2f, br * 1.2f, br * 0.6f, br * 0.5f, ColorUtil.withAlpha(col, Math.round(9 * fade / 255f)));
             }
             Render2D.unscissor(g);
-            Render2D.gradientV(g, RADIUS, 1, DESIGN_W - RADIUS * 2, 60, withA(0x14FFFFFF, fade), 0);
+            // блик по верхней кромке
+            Gfx.gradient(g, 1, 1, DESIGN_W - 2, 90, RADIUS - 1, withA(0x1AFFFFFF, fade), withA(0x10FFFFFF, fade), 0, 0);
+            Gfx.outline(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, 1.2f, withA(0x38FFFFFF, fade));
+            Gfx.outline(g, 1.2f, 1.2f, DESIGN_W - 2.4f, DESIGN_H - 2.4f, RADIUS - 1.2f, 1f, withA(0x10000000, fade));
+        } else {
+            Gfx.rect(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, bg);
+            Gfx.outline(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, 1f, withA(t.border, fade));
         }
-        Render2D.roundedOutline(g, 0, 0, DESIGN_W, DESIGN_H, RADIUS, withA(t.border, fade));
-        // разделитель боковой панели
-        g.fill(SIDE_W - 14, HEADER_H + 4, SIDE_W - 13, DESIGN_H - PLAYER_H - 12, t.border);
     }
+
+    /** Стеклянная панель: заливка белым 4–6 %, светлая кромка. */
+    void glassPanel(GuiGraphics g, Theme t, float x, float y, float w, float h, float r, float hover) {
+        Gfx.gradient(g, x, y, w, h, r, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(16 + 10 * hover)), ColorUtil.withAlpha(0xFFFFFFFF, Math.round(12 + 10 * hover)),
+                ColorUtil.withAlpha(0xFFFFFFFF, Math.round(7 + 8 * hover)), ColorUtil.withAlpha(0xFFFFFFFF, Math.round(9 + 8 * hover)));
+        Gfx.outline(g, x, y, w, h, r, 1f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(26 + 22 * hover)));
+    }
+
     private boolean searchOpen;
     private final java.util.Map<String, Anim> hoverAnims = new java.util.HashMap<>();
 
@@ -182,38 +198,59 @@ public class OculusMenuScreen extends Screen {
         return k.get();
     }
 
-    // --- шапка: логотип, поле (поиск модулей или ссылка на музыку), свернуть / закрыть -----------------
-    private void drawHeader(GuiGraphics g, Theme t) {
-        int lx = 22, ly = 16, ls = 34;
-        Render2D.roundedRect(g, lx, ly, ls, ls, 11, t.accent);
-        if (t.glass()) Render2D.gradientV(g, lx + 2, ly + 2, ls - 4, ls / 2, 0x30FFFFFF, 0);
-        int[][] pts = {{0, 0}, {4, 0}, {7, -6}, {10, 6}, {13, 0}, {17, 0}};
-        int px = lx + 8, py = ly + ls / 2;
-        for (int i = 0; i + 1 < pts.length; i++) line(g, px + pts[i][0], py + pts[i][1], px + pts[i + 1][0], py + pts[i + 1][1], t.onAccent());
-        Render2D.textCrisp(g, "Oculus", lx + ls + 12, ly + 4, TXT * 1.25f, t.text, false);
-        float ow = Render2D.widthF("Oculus") * TXT * 1.25f;
-        Render2D.textCrisp(g, "Visuals", lx + ls + 12 + ow, ly + 4, TXT * 1.25f, ColorUtil.lerp(t.accent, 0xFFFFFFFF, 0.25f), false);
-        Render2D.textCrisp(g, "v" + OculusVisuals.version() + "  •  " + ConfigManager.profile(), lx + ls + 12, ly + 21, SMALL * 0.85f, t.textMuted, false);
+    // --- шапка: логотип-кубик, поле (поиск модулей или ссылка на музыку), свернуть / развернуть / закрыть --------
+    private boolean maximized;
 
-        int fx = CX0, fh = 34, fy = (HEADER_H - fh) / 2 + 2, fw = DESIGN_W - 22 - 2 * 32 - 14 - fx;
+    private void drawHeader(GuiGraphics g, Theme t) {
+        int lx = 24, ly = 14;
+        cube(g, lx + 19, ly + 20, 15, t);
+        Render2D.textCrisp(g, "OculusVisuals", lx + 46, ly + 6, TXT * 1.35f, t.text, false);
+        Render2D.textCrisp(g, "v" + OculusVisuals.version(), lx + 46, ly + 24, SMALL * 0.95f, t.textMuted, false);
+
+        int fx = CX0, fh = 36, fy = (HEADER_H - fh) / 2 + 2, fw = DESIGN_W - 24 - 3 * 34 - 24 - fx;
         if (MenuState.page == MenuState.Page.MUSIC) music.drawLinkBar(g, t, fx, fy, fw, fh);
-        else if (MenuState.page == MenuState.Page.MODULES) drawTextField(g, t, search, fx, fy, Math.min(fw, 420), fh, "Поиск модулей");
+        else if (MenuState.page == MenuState.Page.MODULES) drawTextField(g, t, search, fx, fy, Math.min(fw, 460), fh, "Поиск настроек…");
         else {
             String title = MenuState.page == MenuState.Page.FRIENDS ? "Друзья" : "Профили";
             Render2D.textCrisp(g, title, fx, fy + fh / 2f - 4.5f * HEAD * 0.8f, HEAD * 0.8f, t.text, false);
         }
 
-        // свернуть / закрыть
-        int bs = 30, by = (HEADER_H - bs) / 2 + 2, bx = DESIGN_W - 22 - bs;
-        float hc = hoverAnim("close", bx, by, bs, bs), hm = hoverAnim("min", bx - bs - 4, by, bs, bs);
-        if (hm > 0.01f) Render2D.roundedRect(g, bx - bs - 4, by, bs, bs, 9, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(24 * hm)));
-        if (hc > 0.01f) Render2D.roundedRect(g, bx, by, bs, bs, 9, ColorUtil.withAlpha(t.danger, Math.round(200 * hc)));
-        Render2D.roundedRect(g, bx - bs - 4 + 9, by + bs / 2, 12, 2, 1, ColorUtil.lerp(t.textMuted, t.text, hm));
-        int cc = ColorUtil.lerp(t.textMuted, 0xFFFFFFFF, hc);
-        line(g, bx + 10, by + 10, bx + 20, by + 20, cc);
-        line(g, bx + 20, by + 10, bx + 10, by + 20, cc);
-        hits.add(new Hit(bx - bs - 4, by, bs, bs, b -> onClose(), null, null, null));
-        hits.add(new Hit(bx, by, bs, bs, b -> onClose(), null, null, null));
+        // свернуть / развернуть / закрыть — в стеклянной «таблетке»
+        int bs = 30, gap = 4, pw = bs * 3 + gap * 2 + 10, px = DESIGN_W - 22 - pw, py = (HEADER_H - bs) / 2 - 2;
+        glassPanel(g, t, px, py - 4, pw, bs + 8, (bs + 8) / 2f, 0);
+        int bx = px + 5;
+        float hm = hoverAnim("min", bx, py, bs, bs), hx = hoverAnim("max", bx + bs + gap, py, bs, bs), hc = hoverAnim("close", bx + 2 * (bs + gap), py, bs, bs);
+        if (hm > 0.01f) Gfx.circle(g, bx + bs / 2f, py + bs / 2f, bs / 2f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(26 * hm)));
+        if (hx > 0.01f) Gfx.circle(g, bx + bs + gap + bs / 2f, py + bs / 2f, bs / 2f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(26 * hx)));
+        if (hc > 0.01f) Gfx.circle(g, bx + 2 * (bs + gap) + bs / 2f, py + bs / 2f, bs / 2f, ColorUtil.withAlpha(t.danger, Math.round(210 * hc)));
+        int ic = ColorUtil.withAlpha(t.text, 220);
+        Gfx.rect(g, bx + 9, py + bs / 2f - 0.75f, 12, 1.5f, 0.75f, ColorUtil.lerp(ic, 0xFFFFFFFF, hm));
+        Gfx.outline(g, bx + bs + gap + 9.5f, py + 9.5f, 11, 11, 2, 1.5f, ColorUtil.lerp(ic, 0xFFFFFFFF, hx));
+        int cc = ColorUtil.lerp(ic, 0xFFFFFFFF, hc);
+        float ccx = bx + 2 * (bs + gap) + bs / 2f, ccy = py + bs / 2f;
+        line(g, ccx - 5.5f, ccy - 5.5f, ccx + 5.5f, ccy + 5.5f, 1.5f, cc);
+        line(g, ccx + 5.5f, ccy - 5.5f, ccx - 5.5f, ccy + 5.5f, 1.5f, cc);
+        hits.add(new Hit(bx, py, bs, bs, b -> onClose(), null, null, null));
+        hits.add(new Hit(bx + bs + gap, py, bs, bs, b -> { maximized = !maximized; init(); }, null, null, null));
+        hits.add(new Hit(bx + 2 * (bs + gap), py, bs, bs, b -> onClose(), null, null, null));
+    }
+
+    /** Параллелограмм: единичный квадрат в осях (ax, ay) от точки (ox, oy). */
+    private static void face(GuiGraphics g, float ox, float oy, float axx, float axy, float ayx, float ayy, int color) {
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.mul(new org.joml.Matrix3x2f(axx, axy, ayx, ayy, ox, oy));
+        Gfx.rect(g, 0, 0, 1, 1, 0.06f, color);
+        pose.popMatrix();
+    }
+
+    /** Изометрический кубик-логотип: три грани разной яркости. */
+    private void cube(GuiGraphics g, float cx, float cy, float s, Theme t) {
+        int top = 0xFFF4F4F7, left = 0xFFB9B9C2, right = 0xFF7E7E88;
+        if (!t.glass()) { top = ColorUtil.lerp(t.accent, 0xFFFFFFFF, 0.4f); left = t.accent; right = ColorUtil.darker(t.accent, 0.7f); }
+        face(g, cx, cy - s, s, s / 2, -s, s / 2, top);          // верх: от верхней вершины к правой и левой
+        face(g, cx - s, cy - s / 2, s, s / 2, 0, s, left);      // левая грань
+        face(g, cx, cy, s, -s / 2, 0, s, right);                // правая грань
     }
 
     // --- боковая панель разделов ------------------------------------------------------------------------
@@ -242,27 +279,36 @@ public class OculusMenuScreen extends Screen {
         float hv = hoverAnim(id, x, y, w, h);
         float sp = animate(sideKeys.computeIfAbsent(id, k -> new Object()), sel ? 1f : 0f);
         if (sp > 0.01f) {
-            Render2D.roundedRect(g, x, y, w, h, 12, ColorUtil.withAlpha(t.accent, Math.round(70 * sp)));
-            if (t.glass()) Render2D.gradientH(g, x + 4, y + 2, w - 8, h - 4, ColorUtil.withAlpha(t.accent, Math.round(60 * sp)), 0);
-            Render2D.roundedRect(g, x - 2, y + h / 2 - 8, 3, 16, 1, ColorUtil.withAlpha(t.accent, Math.round(255 * sp)));
-        } else if (hv > 0.01f) Render2D.roundedRect(g, x, y, w, h, 12, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(16 * hv)));
+            if (t.glass()) {
+                Gfx.shadow(g, x, y + 2, w, h, h / 2f, 8, ColorUtil.withAlpha(0xFF000000, Math.round(70 * sp)));
+                Gfx.gradient(g, x, y, w, h, h / 2f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(70 * sp)), ColorUtil.withAlpha(0xFFFFFFFF, Math.round(46 * sp)),
+                        ColorUtil.withAlpha(0xFFFFFFFF, Math.round(30 * sp)), ColorUtil.withAlpha(0xFFFFFFFF, Math.round(40 * sp)));
+                Gfx.outline(g, x, y, w, h, h / 2f, 1f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(80 * sp)));
+            } else {
+                Gfx.rect(g, x, y, w, h, h / 2f, ColorUtil.withAlpha(t.accent, Math.round(70 * sp)));
+            }
+        } else if (hv > 0.01f) Gfx.rect(g, x, y, w, h, h / 2f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(16 * hv)));
         int col = ColorUtil.lerp(ColorUtil.lerp(t.textMuted, t.text, hv), 0xFFFFFFFF, sp);
-        float is = TXT * 1.1f;
-        Render2D.textCrisp(g, icon, x + 22 - Render2D.widthF(icon) * is / 2f, y + h / 2f - 4.5f * is, is, sp > 0.5f ? ColorUtil.lerp(t.accent, 0xFFFFFFFF, 0.35f) : col, false);
-        Render2D.textCrisp(g, label, x + 40, y + h / 2f - 4.5f * TXT, TXT, col, false);
+        float is = TXT * 1.15f;
+        Render2D.textCrisp(g, icon, x + 24 - Render2D.widthF(icon) * is / 2f, y + h / 2f - 4.5f * is, is, col, false);
+        Render2D.textCrisp(g, label, x + 44, y + h / 2f - 4.5f * TXT, TXT, col, false);
         hits.add(new Hit(x, y, w, h, b -> action.run(), null, null, null));
-        return y + h + 4;
+        return y + h + 6;
     }
 
-    /** Линия толщиной ~1,5 единицы (по точкам). */
-    private static void line(GuiGraphics g, int x1, int y1, int x2, int y2, int color) {
-        int steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) * 2;
-        for (int i = 0; i <= steps; i++) {
-            float k = steps == 0 ? 0 : i / (float) steps;
-            float x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k;
-            g.fill(Math.round(x - 0.75f), Math.round(y - 0.75f), Math.round(x + 0.75f), Math.round(y + 0.75f), color);
-        }
+    /** Гладкая линия: повёрнутый прямоугольник со скруглёнными концами (шейдер фигур). */
+    static void line(GuiGraphics g, float x1, float y1, float x2, float y2, float thick, int color) {
+        float dx = x2 - x1, dy = y2 - y1, len = (float) Math.hypot(dx, dy);
+        if (len < 0.01f) return;
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(x1, y1);
+        pose.rotate((float) Math.atan2(dy, dx));
+        Gfx.rect(g, -thick / 2, -thick / 2, len + thick, thick, thick / 2, color);
+        pose.popMatrix();
     }
+
+    private static void line(GuiGraphics g, int x1, int y1, int x2, int y2, int color) { line(g, x1, y1, x2, y2, 1.5f, color); }
 
     private List<Module> visibleModules() {
         List<Module> out = new ArrayList<>();
@@ -276,55 +322,169 @@ public class OculusMenuScreen extends Screen {
         return out;
     }
 
-    // --- модули: две колонки строк -----------------------------------------------------------------------
+    // --- модули: панель-список карточек + правая панель «Стиль интерфейса» -------------------------------
+    static final int RIGHT_W = 330;
+
+    private static String sectionSubtitle(MenuState.Section s) {
+        return switch (s) {
+            case HOME -> "Все модули OculusVisuals";
+            case VISUALS -> "Графика, эффекты и атмосфера мира";
+            case INTERFACE -> "HUD, остров и виджеты на экране";
+            case EFFECTS -> "Частицы и свечение";
+            case SETTINGS -> "Тема, клиент и прочее";
+        };
+    }
+
+    private static String moduleIcon(Module m) {
+        return switch (m.category()) {
+            case HUD -> "▣";
+            case VISUALS -> "✦";
+            case PARTICLES -> "✧";
+            case WORLD -> "☀";
+            case OTHER -> "◈";
+            case CLIENT -> "⚙";
+        };
+    }
+
     private void drawGrid(GuiGraphics g, Theme t) {
         List<Module> mods = visibleModules();
-        int x0 = CX0, top0 = CY0 + 4, bottom = CY1, w = CX1 - CX0 - 10, gap = 12, rowGap = 10, rowH = 46;
+        int px = CX0, py = CY0 + 2, pw = CX1 - CX0 - RIGHT_W - 16, ph = CY1 - py;
+        glassPanel(g, t, px, py, pw, ph, 22, 0);
+        // заголовок раздела
+        int hx = px + 18, hy = py + 18, hs = 46;
+        glassPanel(g, t, hx, hy, hs, hs, 14, 0.6f);
+        String icon = search.text.isBlank() ? MenuState.section.icon : "⌕";
+        float is = TXT * 1.9f;
+        Render2D.textCrisp(g, icon, hx + hs / 2f - Render2D.widthF(icon) * is / 2f, hy + hs / 2f - 4.5f * is, is, t.text, false);
         String title = search.text.isBlank() ? MenuState.section.title : "Поиск";
-        Render2D.textCrisp(g, title, x0, top0 + 2, HEAD, t.text, false);
-        String cnt = mods.size() + " " + (mods.size() % 10 == 1 && mods.size() % 100 != 11 ? "модуль" : mods.size() % 10 >= 2 && mods.size() % 10 <= 4 && (mods.size() % 100 < 12 || mods.size() % 100 > 14) ? "модуля" : "модулей");
-        Render2D.textCrisp(g, cnt, x0 + Render2D.widthF(title) * HEAD + 12, top0 + 2 + 9 * HEAD - 9 * SMALL, SMALL, t.textMuted, false);
-        int top = top0 + 32;
-        int cols = 3;
-        int colW = (w - gap * (cols - 1)) / cols;
-        int rows = (mods.size() + cols - 1) / cols;
-        listMax = Math.max(0, rows * (rowH + rowGap) - (bottom - top));
+        Render2D.textCrisp(g, title, hx + hs + 14, hy + 5, HEAD * 0.95f, t.text, false);
+        String sub = search.text.isBlank() ? sectionSubtitle(MenuState.section) : mods.size() + " найдено";
+        Render2D.textCrisp(g, sub, hx + hs + 14, hy + 28, SMALL, t.textMuted, false);
+
+        int x0 = px + 14, top = hy + hs + 16, bottom = py + ph - 12, w = pw - 28, rowH = 58, rowGap = 8;
+        listMax = Math.max(0, mods.size() * (rowH + rowGap) - rowGap - (bottom - top));
         float sc = listScroll.get();
-        Render2D.scissor(g, CX0 - 4, top, CX1 - CX0 + 8, bottom - top);
+        Render2D.scissor(g, px, top - 2, pw, bottom - top + 4);
         if (mods.isEmpty()) {
             String e = "Ничего не найдено";
-            Render2D.textCrisp(g, e, (CX0 + CX1) / 2f - Render2D.width(e) * TXT / 2f, top + 60, TXT, t.textMuted, false);
+            Render2D.textCrisp(g, e, px + pw / 2f - Render2D.width(e) * TXT / 2f, top + 60, TXT, t.textMuted, false);
         }
         boolean inView = mouseY >= top && mouseY < bottom;
         for (int i = 0; i < mods.size(); i++) {
             Module m = mods.get(i);
-            int x = x0 + (i % cols) * (colW + gap), y = top + (i / cols) * (rowH + rowGap) - Math.round(sc);
+            int x = x0, y = top + i * (rowH + rowGap) - Math.round(sc);
             if (y + rowH < top || y > bottom) continue;
             boolean on = m.isEnabled();
-            float hv = inView ? hoverAnim("row" + m.id(), x, y, colW, rowH) : 0;
+            float hv = inView ? hoverAnim("row" + m.id(), x, y, w, rowH) : 0;
             float en = animate(m, on ? 1f : 0f);
-            int bg = ColorUtil.lerp(ColorUtil.withAlpha(0xFFFFFFFF, Math.round(12 + 12 * hv)), ColorUtil.withAlpha(t.accent, Math.round(52 + 16 * hv)), en);
-            Render2D.roundedRect(g, x, y, colW, rowH, 14, bg);
-            Render2D.roundedOutline(g, x, y, colW, rowH, 14, ColorUtil.lerp(ColorUtil.withAlpha(0xFFFFFFFF, Math.round(18 + 18 * hv)), ColorUtil.withAlpha(t.accent, 120), en));
-            int nameCol = ColorUtil.lerp(t.textMuted, t.text, Math.max(en, hv * 0.8f));
-            String name = Render2D.trim(m.displayName(), (int) ((colW - 90) / TXT));
-            Render2D.textCrisp(g, name, x + 14, y + rowH / 2f - 4.5f * TXT, TXT, nameCol, false);
+            glassPanel(g, t, x, y, w, rowH, 16, hv * 0.8f + en * 0.25f);
+            // значок
+            String mi = moduleIcon(m);
+            float ms = TXT * 1.55f;
+            Render2D.textCrisp(g, mi, x + 30 - Render2D.widthF(mi) * ms / 2f, y + rowH / 2f - 4.5f * ms, ms, ColorUtil.lerp(t.textMuted, t.text, Math.max(en, hv)), false);
+            int tx = x + 58, room = w - 58 - 80;
+            String name = Render2D.trim(m.displayName(), (int) (room / TXT));
+            Render2D.textCrisp(g, name, tx, y + 13, TXT * 1.08f, t.text, false);
+            String d = m.description() == null || m.description().isBlank() ? m.title() : m.description();
+            Render2D.textCrisp(g, Render2D.trim(d, (int) (room / SMALL)), tx, y + 33, SMALL, t.textMuted, false);
             if (m.bind.isBound()) {
-                String k = m.bind.display();
-                float kx = x + 14 + Render2D.width(name) * TXT + 8;
-                Render2D.textCrisp(g, "[" + k + "]", kx, y + rowH / 2f - 4.5f * SMALL, SMALL, ColorUtil.withAlpha(t.textMuted, 170), false);
+                String k = "[" + m.bind.display() + "]";
+                float kx = tx + Render2D.widthF(name) * TXT * 1.08f + 8;
+                Render2D.textCrisp(g, k, kx, y + 14, SMALL, ColorUtil.withAlpha(t.textMuted, 170), false);
             }
-            drawSwitch(g, t, x + colW - 50, y + rowH / 2 - 9, on, m);
+            drawSwitch(g, t, x + w - 64, y + rowH / 2 - 13, on, m);
             final Module mod = m;
-            hits.add(new Hit(x + colW - 58, y, 58, rowH, b -> mod.toggle(), null, null, null));
-            hits.add(new Hit(x, y, colW - 58, rowH, b -> {
+            hits.add(new Hit(x + w - 74, y, 74, rowH, b -> mod.toggle(), null, null, null));
+            hits.add(new Hit(x, y, w - 74, rowH, b -> {
                 if (b == GLFW.GLFW_MOUSE_BUTTON_RIGHT) mod.toggle();
                 else { MenuState.selected = mod; settingsScroll.snap(0); }
             }, null, null, null));
         }
         Render2D.unscissor(g);
-        scrollbar(g, t, CX1 + 4, top, bottom - top, sc, listMax);
-        hits.add(new Hit(CX0, top, CX1 - CX0 + 10, bottom - top, null, null, d -> listScroll.to(clamp(listScroll.target() - d.floatValue() * 40, 0, listMax)), null));
+        scrollbar(g, t, px + pw - 7, top, bottom - top, sc, listMax);
+        hits.add(new Hit(px, top, pw, bottom - top, null, null, d -> listScroll.to(clamp(listScroll.target() - d.floatValue() * 40, 0, listMax)), null));
+
+        drawStylePanel(g, t, CX1 - RIGHT_W, py, RIGHT_W, ph);
+    }
+
+    // --- правая панель: предпросмотр, стиль интерфейса, цвет акцента ----------------------------------------
+    private static final int[] ACCENTS = {0, 0xFF8B5CF6, 0xFFEC4899, 0xFF60A5FA, 0xFF34D399, 0xFFF59E0B};
+
+    private void drawStylePanel(GuiGraphics g, Theme t, int x, int y, int w, int h) {
+        glassPanel(g, t, x, y, w, h, 22, 0);
+        ThemeModule tm = ModuleRegistry.get(ThemeModule.class);
+        // предпросмотр: уменьшенное окно в текущей теме
+        int cx = x + 16, cw = w - 32, cy = y + 16, ch = 150;
+        float hp = hoverAnim("preview", cx, cy, cw, ch);
+        Gfx.gradient(g, cx, cy, cw, ch, 16, 0xFF26262C, 0xFF1A1A1F, 0xFF0E0E11, 0xFF16161A);
+        miniWindow(g, t, cx + 16, cy + 14, cw - 32, ch - 44);
+        Gfx.outline(g, cx, cy, cw, ch, 16, 1f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(40 + 40 * hp)));
+        Gfx.circle(g, cx + 22, cy + ch - 18, 9, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(40 + 40 * hp)));
+        Gfx.rect(g, cx + 19.5f, cy + ch - 22, 2, 8, 0.5f, 0xFFFFFFFF);
+        Gfx.rect(g, cx + 23.5f, cy + ch - 22, 2, 8, 0.5f, 0xFFFFFFFF);
+        Render2D.textCrisp(g, "Редактор HUD", cx + 38, cy + ch - 18 - 4.5f * SMALL, SMALL, t.text, false);
+        hits.add(new Hit(cx, cy, cw, ch, b -> minecraft.setScreen(new HudEditorScreen(this)), null, null, null));
+
+        // стиль интерфейса
+        int sy = cy + ch + 18;
+        Render2D.textCrisp(g, "◫  Стиль интерфейса", cx, sy, TXT, t.text, false);
+        String[][] styles = {{Theme.GLASS.name(), "Liquid Glass"}, {Theme.MONO.name(), "Монохром"}, {Theme.BLACK.name(), "Классика"}};
+        int tw = (cw - 16) / 3, ty = sy + 20, th = 74;
+        for (int i = 0; i < styles.length; i++) {
+            int tx = cx + i * (tw + 8);
+            boolean sel = tm.themeName().equals(styles[i][0]) || (i == 0 && Theme.byName(tm.themeName()) == Theme.GLASS);
+            float hv = hoverAnim("style" + i, tx, ty, tw, th);
+            Theme preview = Theme.byName(styles[i][0]);
+            int a = preview.background | 0xFF000000;
+            Gfx.gradient(g, tx, ty, tw, th, 14, ColorUtil.lerp(a, 0xFFFFFFFF, i == 0 ? 0.28f : 0.08f), ColorUtil.lerp(a, 0xFFFFFFFF, 0.04f), a, a);
+            if (i == 0) Gfx.shadow(g, tx + tw * 0.2f, ty + th * 0.25f, tw * 0.6f, th * 0.35f, 12, 10, 0x30FFFFFF);
+            Gfx.rect(g, tx + 10, ty + 12, tw * 0.45f, 5, 2.5f, ColorUtil.withAlpha(preview.text, 120));
+            Gfx.rect(g, tx + 10, ty + 22, tw * 0.3f, 5, 2.5f, ColorUtil.withAlpha(preview.accent, 200));
+            Gfx.outline(g, tx, ty, tw, th, 14, sel ? 1.6f : 1f, ColorUtil.withAlpha(0xFFFFFFFF, sel ? 210 : Math.round(34 + 50 * hv)));
+            String lbl = styles[i][1];
+            Render2D.textCrisp(g, lbl, tx + tw / 2f - Render2D.widthF(lbl) * SMALL / 2f, ty + th - 18, SMALL, sel ? t.text : t.textMuted, false);
+            final String name = styles[i][0];
+            hits.add(new Hit(tx, ty, tw, th, b -> tm.setTheme(name), null, null, null));
+        }
+
+        // цвет акцента
+        int ay = ty + th + 22;
+        Render2D.textCrisp(g, "✎  Цвет акцента", cx, ay, TXT, t.text, false);
+        int r = 15, gap = (cw - (ACCENTS.length + 1) * r * 2) / ACCENTS.length, axx = cx + r, ayy = ay + 20 + r;
+        Integer cur = tm.accentOverride();
+        for (int i = 0; i <= ACCENTS.length; i++) {
+            float ccx = axx + i * (r * 2 + gap);
+            float hv = hoverAnim("acc" + i, Math.round(ccx - r), ayy - r, r * 2, r * 2);
+            if (i == ACCENTS.length) {
+                Gfx.circle(g, ccx, ayy, r, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(18 + 24 * hv)));
+                Gfx.outline(g, ccx - r, ayy - r, r * 2, r * 2, r, 1f, ColorUtil.withAlpha(0xFFFFFFFF, 50));
+                Gfx.rect(g, ccx - 6, ayy - 0.75f, 12, 1.5f, 0.75f, t.text);
+                Gfx.rect(g, ccx - 0.75f, ayy - 6, 1.5f, 12, 0.75f, t.text);
+                hits.add(new Hit(Math.round(ccx - r), ayy - r, r * 2, r * 2, b -> { MenuState.selected = tm; settingsScroll.snap(0); }, null, null, null));
+                continue;
+            }
+            int col = ACCENTS[i] == 0 ? 0xFFF2F2F5 : ACCENTS[i];
+            boolean sel = ACCENTS[i] == 0 ? cur == null : cur != null && (cur & 0xFFFFFF) == (ACCENTS[i] & 0xFFFFFF);
+            Gfx.shadow(g, ccx - r, ayy - r + 2, r * 2, r * 2, r, 5, 0x40000000);
+            Gfx.gradient(g, ccx - r, ayy - r, r * 2, r * 2, r, ColorUtil.lerp(col, 0xFFFFFFFF, 0.35f), col, ColorUtil.darker(col, 0.8f), col);
+            if (sel) Gfx.outline(g, ccx - r - 4, ayy - r - 4, r * 2 + 8, r * 2 + 8, r + 4, 1.6f, 0xE6FFFFFF);
+            else if (hv > 0.01f) Gfx.outline(g, ccx - r - 3, ayy - r - 3, r * 2 + 6, r * 2 + 6, r + 3, 1f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(120 * hv)));
+            final Integer value = ACCENTS[i] == 0 ? null : ACCENTS[i];
+            hits.add(new Hit(Math.round(ccx - r), ayy - r, r * 2, r * 2, b -> tm.setAccent(value), null, null, null));
+        }
+    }
+
+    /** Миниатюра окна меню в текущей теме (для предпросмотра). */
+    private void miniWindow(GuiGraphics g, Theme t, float x, float y, float w, float h) {
+        Gfx.rect(g, x, y, w, h, 10, ColorUtil.withAlpha(t.background, 220));
+        Gfx.outline(g, x, y, w, h, 10, 1f, 0x30FFFFFF);
+        float sw = w * 0.26f;
+        for (int i = 0; i < 4; i++) Gfx.rect(g, x + 8, y + 10 + i * 14, sw - 14, 8, 4, i == 1 ? 0x55FFFFFF : 0x22FFFFFF);
+        for (int i = 0; i < 3; i++) {
+            float ry = y + 10 + i * 22;
+            Gfx.rect(g, x + sw + 4, ry, w - sw - 14, 16, 6, 0x18FFFFFF);
+            Gfx.rect(g, x + w - 30, ry + 4, 18, 8, 4, i == 2 ? 0x40FFFFFF : t.accent);
+        }
     }
 
     private void scrollbar(GuiGraphics g, Theme t, int x, int top, int h, float scroll, float max) {
@@ -352,11 +512,15 @@ public class OculusMenuScreen extends Screen {
     /** Переключатель с плавным ходом ручки и перетеканием цвета (key — объект настройки/модуля для анимации). */
     private void drawSwitch(GuiGraphics g, Theme t, int x, int y, boolean on, Object key) {
         float p = key == null ? (on ? 1f : 0f) : Anim.easeInOut(animate(key, on ? 1f : 0f));
-        int track = ColorUtil.lerp(ColorUtil.withAlpha(t.textMuted, 70), t.accent, p);
-        Render2D.roundedRect(g, x, y, 46, 22, 11, track);
-        int kx = Math.round(x + 2 + 24 * p);
-        Render2D.circle(g, kx + 9, y + 12, 9, 0x33000000);
-        Render2D.circle(g, kx + 9, y + 11, 9, ColorUtil.lerp(0xFFFFFFFF, knobOn(t), p));
+        int w = 50, h = 26;
+        int track = t.glass() ? ColorUtil.lerp(0x2EFFFFFF, ColorUtil.withAlpha(t.accent, 0xB4), p)
+                : ColorUtil.lerp(ColorUtil.withAlpha(t.textMuted, 70), t.accent, p);
+        Gfx.rect(g, x, y, w, h, h / 2f, track);
+        Gfx.outline(g, x, y, w, h, h / 2f, 1f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(30 + 40 * p)));
+        float kr = 10, kx = x + 3 + kr + (w - 6 - kr * 2) * p, ky = y + h / 2f;
+        Gfx.shadow(g, kx - kr, ky - kr + 1.5f, kr * 2, kr * 2, kr, 4, 0x55000000);
+        int knob = t.glass() ? 0xFFFFFFFF : ColorUtil.lerp(0xFFFFFFFF, knobOn(t), p);
+        Gfx.gradient(g, kx - kr, ky - kr, kr * 2, kr * 2, kr, knob, knob, ColorUtil.lerp(knob, 0xFFD8D8DE, 0.6f), ColorUtil.lerp(knob, 0xFFE6E6EA, 0.4f));
     }
 
     /** Ручка включённого переключателя: на белом акценте (монохром) — графитовая, иначе белая. */
@@ -715,11 +879,14 @@ public class OculusMenuScreen extends Screen {
 
     private void drawTextField(GuiGraphics g, Theme t, TextField f, int x, int y, int w, int h, String placeholder) {
         boolean foc = focused == f;
-        Render2D.roundedRect(g, x, y, w, h, 12, t.panel);
-        Render2D.roundedOutline(g, x, y, w, h, 12, foc ? soft(t.accent) : t.border);
+        Gfx.rect(g, x, y, w, h, h / 2f, ColorUtil.withAlpha(0xFFFFFFFF, foc ? 30 : 18));
+        Gfx.outline(g, x, y, w, h, h / 2f, 1f, foc ? ColorUtil.withAlpha(0xFFFFFFFF, 110) : ColorUtil.withAlpha(0xFFFFFFFF, 40));
+        // лупа
+        Gfx.ring(g, x + 18, y + h / 2f - 1, 5.5f, 1.5f, t.textMuted);
+        line(g, x + 22f, y + h / 2f + 3, x + 25.5f, y + h / 2f + 6.5f, 1.6f, t.textMuted);
         String shown = f.text.isEmpty() && !foc ? placeholder : f.text;
         boolean blink = foc && (System.currentTimeMillis() / 500) % 2 == 0;
-        Render2D.textCrisp(g, shown + (blink ? "_" : ""), x + 10, y + h / 2f - 5, SMALL, f.text.isEmpty() && !foc ? t.textMuted : t.text, false);
+        Render2D.textCrisp(g, shown + (blink ? "|" : ""), x + 34, y + h / 2f - 4.5f * SMALL, SMALL, f.text.isEmpty() && !foc ? t.textMuted : t.text, false);
         hits.add(new Hit(x, y, w, h, b -> { focused = f; binding = null; }, null, null, null));
     }
 

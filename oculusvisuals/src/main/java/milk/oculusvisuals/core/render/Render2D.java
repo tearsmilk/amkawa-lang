@@ -37,7 +37,7 @@ public final class Render2D {
     private static Component ui(String s) { return Component.literal(s).withStyle(STYLES[3]); }
 
     private static void draw(GuiGraphics g, String s, int x, int y, int color, boolean shadow) {
-        if (prettyFont) { SmoothFont.draw(g, s, x, y, 1f, color, shadow); return; }
+        if (prettyFont) { if (SdfFont.ready()) SdfFont.draw(g, s, x, y, 1f, color, shadow); else SmoothFont.draw(g, s, x, y, 1f, color, shadow); return; }
         if (false) {
             float ppu = Math.abs(g.pose().m00()) * (float) Minecraft.getInstance().getWindow().getGuiScale();
             g.drawString(font(), Component.literal(s).withStyle(styleFor(ppu)), x, y, color, shadow);
@@ -67,6 +67,7 @@ public final class Render2D {
     /** Скруглённый прямоугольник со сглаженными углами: крест из заливок + четыре угла-текстуры, без щелей. */
     public static void roundedRect(GuiGraphics g, int x, int y, int w, int h, int radius, int color) {
         if (w <= 0 || h <= 0 || ColorUtil.alpha(color) == 0) return;
+        if (Gfx.enabled) { Gfx.rect(g, x, y, w, h, Math.min(radius, Math.min(w, h) / 2f), color); return; }
         int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
         if (r == 0) { g.fill(x, y, x + w, y + h, color); return; }
         g.fill(x + r, y, x + w - r, y + h, color);
@@ -83,6 +84,7 @@ public final class Render2D {
     /** Тонкая сглаженная обводка (1 единица) того же скругления. */
     public static void roundedOutline(GuiGraphics g, int x, int y, int w, int h, int radius, int color) {
         if (w <= 0 || h <= 0 || ColorUtil.alpha(color) == 0) return;
+        if (Gfx.enabled) { Gfx.outline(g, x, y, w, h, Math.min(radius, Math.min(w, h) / 2f), 1f, color); return; }
         int r = Math.max(1, Math.min(radius, Math.min(w, h) / 2));
         g.fill(x + r, y, x + w - r, y + 1, color);
         g.fill(x + r, y + h - 1, x + w - r, y + h, color);
@@ -98,12 +100,14 @@ public final class Render2D {
 
     public static void gradientV(GuiGraphics g, int x, int y, int w, int h, int top, int bottom) {
         if (w <= 0 || h <= 0) return;
+        if (Gfx.enabled) { Gfx.gradient(g, x, y, w, h, 0, top, top, bottom, bottom); return; }
         g.fillGradient(x, y, x + w, y + h, top, bottom);
     }
 
     /** Горизонтальный градиент — полосами по 1 px. */
     public static void gradientH(GuiGraphics g, int x, int y, int w, int h, int left, int right) {
         if (w <= 0 || h <= 0) return;
+        if (Gfx.enabled) { Gfx.gradient(g, x, y, w, h, 0, left, right, right, left); return; }
         for (int i = 0; i < w; i++) {
             g.fill(x + i, y, x + i + 1, y + h, ColorUtil.lerp(left, right, i / (float) Math.max(1, w - 1)));
         }
@@ -116,6 +120,7 @@ public final class Render2D {
     /** Мягкая тень вокруг панели (гауссоподобный спад), внутри панели не рисуется. */
     public static void shadow(GuiGraphics g, int x, int y, int w, int h, int radius, int strength) {
         if (strength <= 0 || w <= 0 || h <= 0) return;
+        if (Gfx.enabled) { Gfx.shadow(g, x, y + 3, w, h, Math.min(radius, Math.min(w, h) / 2f), 12, ColorUtil.argb(Math.min(255, Math.round(strength * 1.4f)), 0, 0, 0)); return; }
         int r = Math.max(1, Math.min(radius, Math.min(w, h) / 2));
         int s = 10;
         int n = px(g, r), sp = px(g, s), c = r + s, nc = n + sp;
@@ -170,7 +175,7 @@ public final class Render2D {
     /** Текст без размытия внутри масштабированной матрицы: точка переводится в экранные пиксели и округляется, а шрифт
      *  рисуется с чистым масштабом (кратным 0,5, не меньше 1), чтобы глифы ложились на пиксели. */
     public static void textCrisp(GuiGraphics g, String s, float x, float y, float scale, int color, boolean shadow) {
-        if (prettyFont) { SmoothFont.draw(g, s, x, y, scale, color, shadow); return; }
+        if (prettyFont) { if (SdfFont.ready()) SdfFont.draw(g, s, x, y, scale, color, shadow); else SmoothFont.draw(g, s, x, y, scale, color, shadow); return; }
         var pose = g.pose();
         float m = pose.m00();
         org.joml.Vector2f p = pose.transformPosition(new org.joml.Vector2f(x, y));
@@ -199,10 +204,12 @@ public final class Render2D {
         return Math.max(1f, Math.round(effective * 2f) / 2f);
     }
 
-    public static int width(String s) { return prettyFont ? (int) Math.ceil(SmoothFont.width(s)) : font().width(s); }
+    private static float prettyWidth(String s) { return SdfFont.ready() ? SdfFont.width(s) : SmoothFont.width(s); }
+
+    public static int width(String s) { return prettyFont ? (int) Math.ceil(prettyWidth(s)) : font().width(s); }
 
     /** Точная (дробная) ширина в единицах GUI. */
-    public static float widthF(String s) { return prettyFont ? SmoothFont.width(s) : font().width(s); }
+    public static float widthF(String s) { return prettyFont ? prettyWidth(s) : font().width(s); }
     public static int lineHeight() { return font().lineHeight; }
 
     public static String trim(String s, int maxWidth) {
@@ -211,7 +218,7 @@ public final class Render2D {
         String t;
         if (prettyFont) {
             int n = s.length();
-            while (n > 0 && SmoothFont.width(s.substring(0, n)) > room) n--;
+            while (n > 0 && prettyWidth(s.substring(0, n)) > room) n--;
             t = s.substring(0, n);
         } else t = font().plainSubstrByWidth(s, room);
         return t + "…";
@@ -240,6 +247,7 @@ public final class Render2D {
     /** Заполненный круг. */
     public static void circle(GuiGraphics g, int cx, int cy, int radius, int color) {
         if (radius <= 0 || ColorUtil.alpha(color) == 0) return;
+        if (Gfx.enabled) { Gfx.circle(g, cx, cy, radius, color); return; }
         int n = px(g, radius);
         g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, Shapes.disk(n), cx - radius, cy - radius, 0, 0,
                 radius * 2, radius * 2, n * 2, n * 2, n * 2, n * 2, color);

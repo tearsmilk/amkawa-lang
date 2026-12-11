@@ -6,6 +6,7 @@
   "client": [
     "AtmosphericFogEnvironmentMixin",
     "BossHealthOverlayAccessor",
+    "BufferBuilderAccessor",
     "ChatComponentMixin",
     "ClientPacketListenerMixin",
     "ClientLevelDataMixin",
