@@ -12,7 +12,7 @@ import milk.oculusvisuals.core.theme.ThemeManager;
 /** Тема интерфейса: палитра, свой акцент, размытие и затемнение за меню. */
 public class ThemeModule extends Module {
     private final SelectSetting theme = add(new SelectSetting("Оформление", "", Theme.MONO.name(), Theme.ALL.stream().map(Theme::name).toArray(String[]::new)).onChange(v -> refresh()));
-    private final BooleanSetting prettyFont = add(new BooleanSetting("Шрифт Inter", "Красивый шрифт интерфейса вместо пиксельного майнкрафтовского", true)
+    private final BooleanSetting prettyFont = add(new BooleanSetting("Шрифт Comfortaa", "Гладкий шрифт интерфейса вместо пиксельного майнкрафтовского", true)
             .onChange(v -> milk.oculusvisuals.core.render.Render2D.prettyFont = v));
     private final BooleanSetting customAccent = add(new BooleanSetting("Свой акцент", "", false).onChange(v -> refresh()));
     private final ColorSetting accent = add(new ColorSetting("Акцент", "", 0xFFD97757, false).visibleWhen(customAccent::on).onChange(v -> refresh()));

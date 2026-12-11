@@ -15,7 +15,7 @@ public final class Render2D {
 
     public static Font font() { return Minecraft.getInstance().font; }
 
-    /** Шрифт интерфейса: Inter (assets/oculusvisuals/font/ui.json, OFL) или ванильный пиксельный. */
+    /** Шрифт интерфейса: Comfortaa (assets/oculusvisuals/font/ui_*.json, OFL) или ванильный пиксельный. */
     public static boolean prettyFont = true;
     /**
      * Буквы TTF растеризуются заранее с плотностью oversample пикселей на единицу GUI. Чтобы текст был резким на любом
