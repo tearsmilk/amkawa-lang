@@ -1,0 +1,23 @@
+package milk.oculusvisuals.music.model;
+
+/** Как можно воспроизвести композицию. Никаких обходов DRM: поток — только там, где источник его разрешает. */
+public enum PlaybackType {
+    /** Разрешённый прямой аудиопоток — играет встроенный аудиодвижок. */
+    STREAM,
+    /** Управление официальным клиентом платформы (Spotify). */
+    CLIENT,
+    /** Открыть во внешнем плеере / браузере. */
+    EXTERNAL,
+    /** Недоступно. */
+    UNAVAILABLE;
+
+    public static PlaybackType parse(String s) {
+        if (s == null) return UNAVAILABLE;
+        return switch (s.toLowerCase()) {
+            case "stream", "direct" -> STREAM;
+            case "client", "client_control", "official_client" -> CLIENT;
+            case "external", "external_player" -> EXTERNAL;
+            default -> UNAVAILABLE;
+        };
+    }
+}
