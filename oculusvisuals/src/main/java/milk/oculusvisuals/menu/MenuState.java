@@ -2,6 +2,7 @@ package milk.oculusvisuals.menu;
 
 import milk.oculusvisuals.core.module.Module;
 import milk.oculusvisuals.core.module.ModuleCategory;
+import milk.oculusvisuals.core.ui.Icons.Icon;
 
 /** Состояние меню между открытиями: категория, выбранный модуль, прокрутка. */
 public final class MenuState {
@@ -14,16 +15,17 @@ public final class MenuState {
 
     /** Разделы боковой панели со списками модулей. */
     public enum Section {
-        HOME("Главная", "⌂"),
-        VISUALS("Визуалы", "✦", ModuleCategory.VISUALS, ModuleCategory.WORLD),
-        INTERFACE("Интерфейс", "▣", ModuleCategory.HUD),
-        EFFECTS("Эффекты", "✧", ModuleCategory.PARTICLES),
-        SETTINGS("Настройки", "⚙", ModuleCategory.CLIENT, ModuleCategory.OTHER);
+        HOME("Главная", Icon.HOME),
+        VISUALS("Визуалы", Icon.SPARKLES, ModuleCategory.VISUALS, ModuleCategory.WORLD),
+        INTERFACE("Интерфейс", Icon.MONITOR, ModuleCategory.HUD),
+        EFFECTS("Эффекты", Icon.PARTICLES, ModuleCategory.PARTICLES),
+        SETTINGS("Настройки", Icon.GEAR, ModuleCategory.CLIENT, ModuleCategory.OTHER);
 
-        public final String title, icon;
+        public final String title;
+        public final Icon icon;
         public final ModuleCategory[] categories;
 
-        Section(String title, String icon, ModuleCategory... categories) { this.title = title; this.icon = icon; this.categories = categories; }
+        Section(String title, Icon icon, ModuleCategory... categories) { this.title = title; this.icon = icon; this.categories = categories; }
 
         public boolean has(ModuleCategory c) {
             if (categories.length == 0) return true;

@@ -253,8 +253,9 @@ public final class Render2D {
                 radius * 2, radius * 2, n * 2, n * 2, n * 2, n * 2, color);
     }
 
-    /** Кольцо (дуга в долях 0..1 от верха по часовой), шагами по 1 px. */
+    /** Кольцо (дуга в долях 0..1 от верха по часовой): шейдерная дуга, без шейдера — шагами по 1 px. */
     public static void ring(GuiGraphics g, float cx, float cy, float radius, float thickness, float fraction, int color) {
+        if (Gfx.enabled) { Gfx.arc(g, cx, cy, radius - thickness / 2f, thickness, -90f, 360f * Math.max(0, Math.min(1, fraction)), color); return; }
         int steps = (int) Math.max(24, radius * 8);
         int n = (int) Math.round(steps * Math.max(0, Math.min(1, fraction)));
         for (int i = 0; i < n; i++) {

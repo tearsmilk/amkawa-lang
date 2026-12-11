@@ -6,12 +6,20 @@
 in vec3 Position;
 in vec2 UV0;
 in vec4 Color;
+in vec4 OvClip;      // обрезка по скруглённой панели (см. ov_clip.glsl)
+in vec4 OvClipStyle;
 
 out vec2 texCoord0;
 out vec4 vertexColor;
+out vec2 vGui;
+flat out vec4 vClip;
+flat out vec4 vClipStyle;
 
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
     texCoord0 = UV0;
     vertexColor = Color;
+    vGui = Position.xy;
+    vClip = OvClip;
+    vClipStyle = OvClipStyle;
 }

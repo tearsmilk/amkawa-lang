@@ -6,7 +6,6 @@ import com.mojang.blaze3d.platform.DepthTestFunction;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import milk.oculusvisuals.OculusVisuals;
@@ -36,7 +35,8 @@ import static org.lwjgl.stb.STBTruetype.*;
  * Шрифт интерфейса на картах расстояний (SDF). Каждая буква один раз растеризуется stb_truetype в «карту расстояний
  * до контура» (крупно, 64 px на кегль) и кладётся в атлас; рисует её шейдер ov_text, который по карте восстанавливает
  * гладкий контур в любом размере — поэтому текст чёткий и ровный при любом масштабе GUI и меню, без мыла и лесенки.
- * Символов, которых нет в шрифте (значки ♫ ⚙ …), касается ванильный шрифт.
+ * Символов, которых нет в шрифте, касается ванильный шрифт (значки меню — векторные, см. core/ui/Icons).
+ * Текст учитывает обрезку по скруглённой панели и общую прозрачность из Gfx (pushClip / pushAlpha).
  */
 public final class SdfFont {
     private static final int ATLAS = 2048, RASTER = 64, PADDING = 8;
@@ -51,7 +51,7 @@ public final class SdfFont {
             .withFragmentShader(Identifier.fromNamespaceAndPath(OculusVisuals.MOD_ID, "core/ov_text"))
             .withSampler("Sampler0")
             .withBlend(BlendFunction.TRANSLUCENT)
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS)
+            .withVertexFormat(Gfx.TEXT_FORMAT, VertexFormat.Mode.QUADS)
             .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
             .build();
 
@@ -162,6 +162,7 @@ public final class SdfFont {
 
     /** Текст: (x, y) — верх строки в текущей матрице, scale — множитель размера. */
     public static void draw(GuiGraphics g, String s, float x, float y, float scale, int color, boolean shadow) {
+        color = Gfx.applyAlpha(color);
         if (s == null || s.isEmpty() || (color >>> 24) == 0) return;
         if (shadow) run(g, s, x + 0.7f * scale, y + 0.7f * scale, scale, (color & 0xFF000000) | ((color >> 2) & 0x3F3F3F));
         run(g, s, x, y, scale, color);
@@ -201,18 +202,22 @@ public final class SdfFont {
         if (scissor != null) bounds = scissor.intersection(bounds);
         if (bounds == null) return;
         g.guiRenderState.submitGuiElement(new TextState(pose, quads, color,
-                TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler()), scissor, bounds));
+                TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler()), Gfx.currentClip(), scissor, bounds));
     }
 
-    private record TextState(Matrix3x2f pose, List<float[]> quads, int color, TextureSetup textureSetup,
+    private record TextState(Matrix3x2f pose, List<float[]> quads, int color, TextureSetup textureSetup, float[] clip,
                              ScreenRectangle scissorArea, ScreenRectangle bounds) implements GuiElementRenderState {
         @Override
         public void buildVertices(VertexConsumer vc) {
             for (float[] q : quads) {
                 vc.addVertexWith2DPose(pose, q[0], q[1]).setUv(q[4], q[5]).setColor(color);
+                Gfx.putClip(vc, clip);
                 vc.addVertexWith2DPose(pose, q[0], q[3]).setUv(q[4], q[7]).setColor(color);
+                Gfx.putClip(vc, clip);
                 vc.addVertexWith2DPose(pose, q[2], q[3]).setUv(q[6], q[7]).setColor(color);
+                Gfx.putClip(vc, clip);
                 vc.addVertexWith2DPose(pose, q[2], q[1]).setUv(q[6], q[5]).setColor(color);
+                Gfx.putClip(vc, clip);
             }
         }
 
