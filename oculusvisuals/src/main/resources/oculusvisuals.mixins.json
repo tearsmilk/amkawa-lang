@@ -19,6 +19,7 @@
     "ItemInHandRendererMixin",
     "LightTextureMixin",
     "LivingEntityMixin",
+    "MouseHandlerMixin",
     "ScreenEffectRendererMixin"
   ],
   "injectors": {

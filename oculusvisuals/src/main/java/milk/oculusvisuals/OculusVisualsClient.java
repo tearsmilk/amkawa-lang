@@ -13,6 +13,7 @@ import milk.oculusvisuals.modules.client.*;
 import milk.oculusvisuals.modules.hud.*;
 import milk.oculusvisuals.modules.other.*;
 import milk.oculusvisuals.modules.particle.*;
+import milk.oculusvisuals.modules.self.*;
 import milk.oculusvisuals.modules.visual.*;
 import milk.oculusvisuals.modules.world.*;
 import net.fabricmc.api.ClientModInitializer;
@@ -46,6 +47,14 @@ public final class OculusVisualsClient implements ClientModInitializer {
 
         HudElementRegistry.addLast(OculusVisuals.id("hud"), HudManager::render);
         milk.oculusvisuals.core.hud.HudReplacements.register();
+        // косметика на модели игрока (крылья, хвосты, плащ, шапка, предметы за спиной)
+        net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
+            if (renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer<?> avatar) {
+                helper.register(new milk.oculusvisuals.core.render.CosmeticsLayer(avatar));
+            }
+        });
+        net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRenderEvents.ALLOW_CAPE_RENDER.register(
+                state -> !ModuleRegistry.get(CapeModule.class).replacesVanilla(state));
         WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
             if (ctx.consumers() == null) return;
             ModuleRegistry.renderWorld(ctx);
@@ -118,6 +127,17 @@ public final class OculusVisualsClient implements ClientModInitializer {
         ModuleRegistry.register(new TrajectoryModule());
         ModuleRegistry.register(new TargetRenderModule());
         ModuleRegistry.register(new TrailsModule());
+        // Визуалы персонажа (modules/self)
+        ModuleRegistry.register(new WingsModule());
+        ModuleRegistry.register(new KitsuneTailsModule());
+        ModuleRegistry.register(new CapeModule());
+        ModuleRegistry.register(new BackItemModule());
+        ModuleRegistry.register(new PlayerHatModule());
+        ModuleRegistry.register(new AfterimageModule());
+        ModuleRegistry.register(new InvokerSpheresModule());
+        ModuleRegistry.register(new ElytraEffectsModule());
+        ModuleRegistry.register(new SwingAnimationModule());
+        ModuleRegistry.register(new ZoomModule());
         // Частицы
         ModuleRegistry.register(new AmbientParticlesModule());
         ModuleRegistry.register(new HitBubblesModule());
