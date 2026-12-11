@@ -83,6 +83,8 @@ public abstract class Module {
     public void onAttack(Entity target) {}
     public void onTotemPop(LivingEntity entity) {}
     public void onDamage(LivingEntity entity) {}
+    /** Сервер сообщил о смерти сущности (событие 3); вызывается до того, как тело начнёт падать. */
+    public void onEntityDeath(LivingEntity entity) {}
     public void onJump(LivingEntity entity) {}
     public void onJoinWorld() {}
     public void onDisconnect() {}

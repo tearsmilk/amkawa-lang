@@ -24,6 +24,7 @@ public abstract class LivingEntityMixin {
     @Inject(method = "handleEntityEvent", at = @At("HEAD"))
     private void oculusvisuals$entityEvent(byte id, CallbackInfo ci) {
         if (id == 35) ModuleRegistry.totemPop((LivingEntity) (Object) this);
+        else if (id == 3) ModuleRegistry.entityDeath((LivingEntity) (Object) this);
     }
 
     @Inject(method = "handleDamageEvent", at = @At("HEAD"))

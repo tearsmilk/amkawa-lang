@@ -11,10 +11,14 @@ public final class Targets {
     private static long lastAttackAt;
     private static LivingEntity lastKilled;
     private static long lastKillAt;
+    /** Кого и когда бил свой игрок — для эффектов «только свои удары». */
+    private static final java.util.Map<Integer, Long> HITS = new java.util.HashMap<>();
 
     private Targets() {}
 
     public static void onAttack(Entity e) {
+        if (HITS.size() > 128) HITS.values().removeIf(t -> System.currentTimeMillis() - t > 10_000);
+        HITS.put(e.getId(), System.currentTimeMillis());
         if (e instanceof LivingEntity le && e != Minecraft.getInstance().player) {
             last = le;
             lastAttackAt = System.currentTimeMillis();
@@ -52,7 +56,13 @@ public final class Targets {
 
     public static void consumeKill() { lastKilled = null; }
 
+    /** Бил ли свой игрок эту сущность за последние ms миллисекунд. */
+    public static boolean hitRecently(int entityId, long ms) {
+        Long t = HITS.get(entityId);
+        return t != null && System.currentTimeMillis() - t < ms;
+    }
+
     public static boolean isPlayer(Entity e) { return e instanceof Player; }
 
-    public static void reset() { last = null; lastKilled = null; }
+    public static void reset() { last = null; lastKilled = null; HITS.clear(); }
 }
