@@ -8,18 +8,25 @@
     "BossHealthOverlayAccessor",
     "BufferBuilderAccessor",
     "ChatComponentMixin",
+    "ChunkAnimatorMixin",
     "ClientPacketListenerMixin",
     "ClientLevelDataMixin",
     "EndCrystalRendererMixin",
+    "EnvironmentAttributeProbeMixin",
     "FogRendererMixin",
     "GameRendererAccessor",
     "GameRendererMixin",
     "ItemEntityRendererMixin",
     "ItemEntityRenderStateMixin",
     "ItemInHandRendererMixin",
+    "LevelWeatherMixin",
     "LightTextureMixin",
     "LivingEntityMixin",
-    "ScreenEffectRendererMixin"
+    "PostChainAccessor",
+    "PostPassAccessor",
+    "RenderSectionAccessor",
+    "ScreenEffectRendererMixin",
+    "WeatherEffectRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

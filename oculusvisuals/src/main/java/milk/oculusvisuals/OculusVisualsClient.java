@@ -68,6 +68,7 @@ public final class OculusVisualsClient implements ClientModInitializer {
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             milk.oculusvisuals.core.util.ServerStats.reset();
+            milk.oculusvisuals.core.fx.PostFx.resetBroken();
             ModuleRegistry.joinWorld();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
@@ -130,6 +131,23 @@ public final class OculusVisualsClient implements ClientModInitializer {
         ModuleRegistry.register(new GpsModule());
         ModuleRegistry.register(new LightModule());
         ModuleRegistry.register(new TimeModule());
+        ModuleRegistry.register(new WeatherModule());
+        ModuleRegistry.register(new SnowModule());
+        ModuleRegistry.register(new RainModule());
+        ModuleRegistry.register(new FlowerModule());
+        ModuleRegistry.register(new SparklesModule());
+        ModuleRegistry.register(new LanternsModule());
+        ModuleRegistry.register(new CubesModule());
+        ModuleRegistry.register(new FootprintsModule());
+        ModuleRegistry.register(new BreadcrumbsModule());
+        ModuleRegistry.register(new WaterSplashModule());
+        ModuleRegistry.register(new JoinWaveModule());
+        ModuleRegistry.register(new ChunkAnimatorModule());
+        ModuleRegistry.register(new NightSkyModule());
+        ModuleRegistry.register(new WorldColorModule());
+        ModuleRegistry.register(new SeasonGradeModule());
+        ModuleRegistry.register(new BloomModule());
+        ModuleRegistry.register(new MotionBlurModule());
         // Прочее
         ModuleRegistry.register(new AspectRatioModule());
         ModuleRegistry.register(new EndCrystalModule());
