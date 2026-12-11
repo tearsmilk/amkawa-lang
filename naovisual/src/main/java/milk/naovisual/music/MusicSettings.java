@@ -1,0 +1,90 @@
+package milk.naovisual.music;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import milk.naovisual.NaoVisual;
+import milk.naovisual.core.config.ConfigManager;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
+
+/** Настройки музыки и последняя сессия: config/naovisual/music.json (отдельно от профилей модулей). */
+public final class MusicSettings {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    // --- настройки виджета
+    public float volume = 0.6f;
+    public boolean muted = false;
+    public boolean autoplay = true;
+    public boolean autoAdvance = true;
+    public boolean rememberPlaylist = true;
+    public boolean resumeOnStart = false;
+    public boolean playWhenMinimized = true;
+    public boolean backgroundAnimations = true;
+    public float animationIntensity = 0.7f;
+    public boolean visualizer = true;
+    public String quality = "auto";
+    public boolean smoothVolume = true;
+    public boolean shuffle = false;
+    public String repeat = "OFF";            // OFF / ALL / ONE
+
+    // --- Music Bridge API
+    /** local — встроенный (открытые API платформ), remote — свой сервер apiUrl, mock — демо без сети. */
+    public String apiMode = "local";
+    public String apiUrl = "";
+    public String customHost = "";
+    public String deviceId = UUID.randomUUID().toString();
+
+    // --- последняя сессия
+    public String lastUrl = "";
+    public int lastIndex = 0;
+    public double lastPosition = 0;
+
+    private static MusicSettings instance;
+
+    public static MusicSettings get() {
+        if (instance == null) instance = load();
+        return instance;
+    }
+
+    private static Path file() {
+        Path root = ConfigManager.root();
+        return (root != null ? root : Path.of("config", NaoVisual.MOD_ID)).resolve("music.json");
+    }
+
+    private static MusicSettings load() {
+        Path f = file();
+        try {
+            if (Files.exists(f)) {
+                MusicSettings s = GSON.fromJson(Files.readString(f, StandardCharsets.UTF_8), MusicSettings.class);
+                if (s != null) return s;
+            }
+        } catch (Exception e) {
+            NaoVisual.LOGGER.warn("music.json не прочитан: {}", e.toString());
+        }
+        MusicSettings s = new MusicSettings();
+        s.save();
+        return s;
+    }
+
+    public void save() {
+        try {
+            Path f = file();
+            Files.createDirectories(f.getParent());
+            Files.writeString(f, GSON.toJson(this), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            NaoVisual.LOGGER.warn("music.json не сохранён: {}", e.toString());
+        }
+    }
+
+    public JsonObject stateJson() {
+        JsonObject o = new JsonObject();
+        o.addProperty("url", lastUrl);
+        o.addProperty("index", lastIndex);
+        o.addProperty("position_ms", Math.round(lastPosition * 1000));
+        return o;
+    }
+}

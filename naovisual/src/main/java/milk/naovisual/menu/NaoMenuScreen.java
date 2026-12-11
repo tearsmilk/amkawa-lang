@@ -41,20 +41,20 @@ public class NaoMenuScreen extends Screen {
     // Желаемые множители шрифта в дизайнерских единицах; в init() пересчитываются так, чтобы итоговый масштаб
     // на экране был «чистым» (кратным 0,5 и не меньше 1) — иначе текст размывается и становится нечитаемым.
     private static final float TXT_D = 1.3f, SMALL_D = 1.1f, HEAD_D = 2.0f;
-    private float TXT = TXT_D, SMALL = SMALL_D, HEAD = HEAD_D, LOGO = HEAD_D * 1.3f;
+    float TXT = TXT_D, SMALL = SMALL_D, HEAD = HEAD_D, LOGO = HEAD_D * 1.3f;
 
-    private record Hit(int x, int y, int w, int h, IntConsumer onClick, Consumer<double[]> onDrag, Consumer<Double> onScroll, Runnable onRelease) {
+    record Hit(int x, int y, int w, int h, IntConsumer onClick, Consumer<double[]> onDrag, Consumer<Double> onScroll, Runnable onRelease) {
         boolean contains(double px, double py) { return px >= x && px < x + w && py >= y && py < y + h; }
     }
 
-    private final List<Hit> hits = new ArrayList<>();
+    final List<Hit> hits = new ArrayList<>();
     private Hit active;                 // удерживаемый элемент (ползунок, пикер)
     private float scale = 1f;
     private int ox, oy;                 // смещение меню на экране
     private final Anim open = new Anim(0f, 14f);
     private final Anim listScroll = new Anim(0f, 18f), settingsScroll = new Anim(0f, 18f);
     private float listMax, settingsMax;
-    private double mouseX, mouseY;      // в дизайнерских единицах
+    double mouseX, mouseY;      // в дизайнерских единицах
     private boolean closing;
 
     private final TextField search = new TextField(null, 24);
@@ -64,6 +64,7 @@ public class NaoMenuScreen extends Screen {
     private KeybindSetting binding;
     private final Set<ColorSetting> expandedColors = new HashSet<>();
     private final Screen parent;
+    private final MusicPage music = new MusicPage(this);
 
     public NaoMenuScreen() { this(null); }
 
@@ -139,6 +140,7 @@ public class NaoMenuScreen extends Screen {
             case MODULES -> { drawModuleList(g, t); drawSettings(g, t); }
             case FRIENDS -> drawFriends(g, t);
             case PROFILES -> drawProfiles(g, t);
+            case MUSIC -> music.draw(g, t);
         }
         g.pose().popMatrix();
     }
@@ -177,6 +179,7 @@ public class NaoMenuScreen extends Screen {
 
         // нижние кнопки
         int by = DESIGN_H - PAD - 34 * 3 - 8 * 2;
+        sideButton(g, t, "♫  Музыка", by - 42, MenuState.page == MenuState.Page.MUSIC, () -> MenuState.page = MenuState.Page.MUSIC);
         sideButton(g, t, "✎  Редактор HUD", by, MenuState.page == null, () -> minecraft.setScreen(new HudEditorScreen(this)));
         sideButton(g, t, "♥  Друзья", by + 42, MenuState.page == MenuState.Page.FRIENDS, () -> MenuState.page = MenuState.Page.FRIENDS);
         sideButton(g, t, "▤  Профили", by + 84, MenuState.page == MenuState.Page.PROFILES, () -> MenuState.page = MenuState.Page.PROFILES);
@@ -636,6 +639,7 @@ public class NaoMenuScreen extends Screen {
         }
         TextField prevFocus = focused;
         focused = null;
+        music.blur();
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (!h.contains(px, py)) continue;
@@ -685,6 +689,7 @@ public class NaoMenuScreen extends Screen {
             binding = null;
             return true;
         }
+        if (MenuState.page == MenuState.Page.MUSIC && music.keyPressed(e)) return true;
         if (focused != null) {
             if (e.key() == GLFW.GLFW_KEY_BACKSPACE && !focused.text.isEmpty()) {
                 focused.text = focused.text.substring(0, focused.text.length() - 1);
@@ -713,6 +718,7 @@ public class NaoMenuScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent e) {
+        if (MenuState.page == MenuState.Page.MUSIC && music.charTyped(e)) return true;
         if (focused == null) return false;
         String s = e.codepointAsString();
         if (focused.text.length() + s.length() <= focused.max) {
@@ -735,7 +741,7 @@ public class NaoMenuScreen extends Screen {
     @Override public boolean shouldCloseOnEsc() { return false; }
 
     // --- утилиты ------------------------------------------------------------------------------------------
-    private boolean hover(int x, int y, int w, int h) { return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h; }
+    boolean hover(int x, int y, int w, int h) { return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h; }
     private static float clamp(float v, float a, float b) { return Math.max(a, Math.min(b, v)); }
 
     private static float[] toHsv(int argb) {

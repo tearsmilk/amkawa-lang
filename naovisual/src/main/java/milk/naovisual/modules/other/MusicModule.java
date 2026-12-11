@@ -24,6 +24,12 @@ public class MusicModule extends Module {
     /** Трек для острова или null. */
     public NowPlaying.Track track() {
         if (!isEnabled()) return null;
+        // своё воспроизведение из раздела «Музыка» — приоритетнее системного плеера
+        milk.naovisual.music.MusicPlayer p = milk.naovisual.music.MusicPlayer.get();
+        milk.naovisual.music.model.MusicTrack mt = p.display();
+        if (mt != null && (p.isPlaying() || p.status() == milk.naovisual.music.MusicPlayer.Status.PAUSED)) {
+            return new NowPlaying.Track(mt.title(), mt.artist() == null ? "" : mt.artist(), mt.source().title, p.isPlaying());
+        }
         NowPlaying.Track t = NowPlaying.current();
         if (t == null || (!t.playing() && !showPaused.on())) return null;
         return t;

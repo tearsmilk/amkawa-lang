@@ -9,7 +9,7 @@ public final class MenuState {
     public static Module selected;
     public static Page page = Page.MODULES;
 
-    public enum Page { MODULES, FRIENDS, PROFILES }
+    public enum Page { MODULES, FRIENDS, PROFILES, MUSIC }
 
     private MenuState() {}
 }

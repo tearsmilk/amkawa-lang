@@ -149,6 +149,7 @@ public final class NaoVisualClient implements ClientModInitializer {
 
     private static void tick(Minecraft mc) {
         ConfigManager.tick();
+        milk.naovisual.music.MusicPlayer.tickIfStarted();
         if (mc.level != null) {
             Targets.tick();
             ParticleSystem.tick();

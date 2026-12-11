@@ -1,0 +1,41 @@
+package milk.naovisual.music.api;
+
+import com.google.gson.JsonObject;
+import milk.naovisual.music.model.MusicCollection;
+import milk.naovisual.music.model.MusicTrack;
+import milk.naovisual.music.model.PlaybackInfo;
+import milk.naovisual.music.model.ResolveResult;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Music Bridge API: единая точка для всех платформ. Интерфейс виджета знает только эти методы и универсальные модели —
+ * откуда данные (свой сервер, открытые API платформ или демо), решает реализация.
+ */
+public interface MusicApi {
+    record Page(List<MusicTrack> items, int total, int nextOffset) {}
+
+    String name();
+
+    /** POST /v1/resolve */
+    CompletableFuture<ResolveResult> resolve(String url);
+
+    /** GET /v1/tracks/{id} */
+    CompletableFuture<MusicTrack> track(String id);
+
+    /** GET /v1/tracks/{id}/playback */
+    CompletableFuture<PlaybackInfo> playback(MusicTrack track, String quality);
+
+    /** GET /v1/playlists/{id} */
+    CompletableFuture<MusicCollection> playlist(String id);
+
+    /** GET /v1/playlists/{id}/tracks */
+    CompletableFuture<Page> playlistTracks(MusicCollection collection, int offset, int limit);
+
+    /** POST /v1/playback/state — только у своего сервера; локально состояние хранит сам мод. */
+    default CompletableFuture<Void> saveState(JsonObject state) { return CompletableFuture.completedFuture(null); }
+
+    /** GET /v1/playback/state */
+    default CompletableFuture<JsonObject> loadState() { return CompletableFuture.completedFuture(null); }
+}
