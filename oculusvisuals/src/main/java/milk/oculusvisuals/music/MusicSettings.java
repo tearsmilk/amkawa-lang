@@ -59,6 +59,18 @@ public final class MusicSettings {
     /** Избранное (сердечки) — свой плейлист. */
     public java.util.List<milk.oculusvisuals.music.model.MusicTrack> favorites = new java.util.ArrayList<>();
 
+    // --- радио (вкладка «Радио»)
+    /** Избранные станции (сердечко в каталоге). */
+    public java.util.List<milk.oculusvisuals.music.radio.RadioStation> favoriteStations = new java.util.ArrayList<>();
+    /** Свои отметки рекламы: uuid станции → none / some. Важнее встроенных правил ads.json. */
+    public java.util.Map<String, String> stationAds = new java.util.HashMap<>();
+    /** Последняя станция (чтобы восстановить без сети). */
+    public milk.oculusvisuals.music.radio.RadioStation lastStation;
+    /** Фильтр каталога «Только без рекламы». */
+    public boolean radioNoAdsOnly = false;
+    /** Обложка трека по названию из эфира (iTunes Search), иначе — логотип станции. */
+    public boolean radioTrackCovers = true;
+
     // --- последняя сессия
     public String lastUrl = "";
     public int lastIndex = 0;
@@ -81,7 +93,13 @@ public final class MusicSettings {
         try {
             if (Files.exists(f)) {
                 MusicSettings s = GSON.fromJson(Files.readString(f, StandardCharsets.UTF_8), MusicSettings.class);
-                if (s != null) { if (s.favorites == null) s.favorites = new java.util.ArrayList<>(); return s; }
+                if (s != null) {
+                    if (s.favorites == null) s.favorites = new java.util.ArrayList<>();
+                    if (s.favoriteStations == null) s.favoriteStations = new java.util.ArrayList<>();
+                    if (s.stationAds == null) s.stationAds = new java.util.HashMap<>();
+                    s.favoriteStations.removeIf(st -> st == null || st.uuid() == null || st.url() == null);
+                    return s;
+                }
             }
         } catch (Exception e) {
             OculusVisuals.LOGGER.warn("music.json не прочитан: {}", e.toString());

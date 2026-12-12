@@ -14,7 +14,7 @@ public class MusicModule extends Module {
     public final NumberSetting bars = add(new NumberSetting("Полосы", "Сколько полос в эквалайзере", 5, 3, 8, 1));
 
     public MusicModule() {
-        super("Music", "Музыка", "Трек из Spotify / «Музыки» (Windows — любой плеер) в острове: бегущая строка и эквалайзер", ModuleCategory.OTHER);
+        super("Music", "Музыка", "Трек из Spotify / «Музыки» / радио (Windows — любой плеер) в острове: бегущая строка и эквалайзер", ModuleCategory.OTHER);
     }
 
     @Override public boolean defaultEnabled() { return true; }
@@ -28,7 +28,9 @@ public class MusicModule extends Module {
         milk.oculusvisuals.music.MusicPlayer p = milk.oculusvisuals.music.MusicPlayer.get();
         milk.oculusvisuals.music.model.MusicTrack mt = p.display();
         if (mt != null && (p.isPlaying() || p.status() == milk.oculusvisuals.music.MusicPlayer.Status.PAUSED)) {
-            return new NowPlaying.Track(mt.title(), mt.artist() == null ? "" : mt.artist(), mt.source().title, p.isPlaying());
+            // радио: источник — название станции (трек из эфира — в названии и исполнителе)
+            String src = mt.source() == milk.oculusvisuals.music.model.Source.RADIO && mt.album() != null ? mt.album() : mt.source().title;
+            return new NowPlaying.Track(mt.title(), mt.artist() == null ? "" : mt.artist(), src, p.isPlaying());
         }
         NowPlaying.Track t = NowPlaying.current();
         if (t == null || (!t.playing() && !showPaused.on())) return null;
