@@ -10,7 +10,11 @@ public enum MusicError {
     OFFLINE("Нет подключения к интернету", "Проверьте соединение"),
     RESTRICTED("Ограничение платформы", "Платформа не разрешает играть этот трек вне своего плеера"),
     FORMAT("Формат не поддерживается", "Поддерживаются MP3, OGG и WAV"),
-    PLAYBACK("Ошибка воспроизведения", "Поток оборвался — пробуем переподключиться");
+    PLAYBACK("Ошибка воспроизведения", "Поток оборвался — пробуем переподключиться"),
+    SPOTIFY_PREMIUM("Нужен Spotify Premium", "Spotify разрешает управлять воспроизведением только с Premium"),
+    SPOTIFY_NO_DEVICE("Нет устройства Spotify", "Открой open.spotify.com в браузере и нажми там «Играть» один раз"),
+    SPOTIFY_LOGIN("Войди в Spotify", "Меню «•••» → «Spotify» → «Войти в Spotify»"),
+    SPOTIFY_RATE_LIMIT("Spotify просит подождать", "Слишком много запросов — повторю через несколько секунд");
 
     public final String title;
     public final String hint;

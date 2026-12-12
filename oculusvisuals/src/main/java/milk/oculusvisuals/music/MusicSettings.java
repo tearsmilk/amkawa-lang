@@ -42,6 +42,14 @@ public final class MusicSettings {
     /** Свои ключи Spotify API (developer.spotify.com) — только чтобы читать списки треков плейлистов. */
     public String spotifyClientId = "";
     public String spotifyClientSecret = "";
+    /**
+     * Spotify Connect (вход через браузер, PKCE, без секрета): refresh token хранится только здесь, у пользователя.
+     * Client ID берётся из spotifyClientId, а если он пуст — встроенный (если есть в сборке).
+     */
+    public String spotifyRefreshToken = "";
+    public String spotifyUser = "";
+    /** Выбранное устройство Spotify; пусто — браузерный Web Player, иначе активное. */
+    public String spotifyDeviceId = "";
     /** Если песни нет в открытых источниках: skip — пропустить, app — открыть в Spotify / браузере. */
     public String fallback = "skip";
     public boolean allowVersions = false;

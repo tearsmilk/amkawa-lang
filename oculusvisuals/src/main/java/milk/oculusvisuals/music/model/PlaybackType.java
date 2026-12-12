@@ -6,6 +6,8 @@ public enum PlaybackType {
     STREAM,
     /** Управление официальным клиентом платформы (Spotify). */
     CLIENT,
+    /** Spotify Connect: играет устройство пользователя (браузерный Web Player на open.spotify.com), мод управляет им через Web API. */
+    CONNECT,
     /** Открыть во внешнем плеере / браузере. */
     EXTERNAL,
     /** Недоступно. */
