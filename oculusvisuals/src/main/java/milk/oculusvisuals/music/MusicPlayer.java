@@ -15,6 +15,10 @@ import milk.oculusvisuals.music.model.MusicTrack;
 import milk.oculusvisuals.music.model.PlaybackInfo;
 import milk.oculusvisuals.music.model.PlaybackType;
 import milk.oculusvisuals.music.model.ResolveResult;
+import milk.oculusvisuals.music.radio.AdRules;
+import milk.oculusvisuals.music.radio.RadioBrowser;
+import milk.oculusvisuals.music.radio.RadioStation;
+import milk.oculusvisuals.music.radio.TrackCovers;
 import net.minecraft.client.Minecraft;
 
 import java.util.ArrayList;
@@ -70,6 +74,14 @@ public final class MusicPlayer {
     private long spPolledAt, spHoldUntil, spErrorUntil, spVolumeAt;
     private boolean spPolling;
     private int spVolumePending = -1;
+
+    // Радио: станция, список, из которого её включили (для «далее / назад»), название из эфира (пишет поток движка)
+    private RadioStation station;
+    private List<RadioStation> stationContext = List.of();
+    private volatile String radioTitle;
+    private MusicTrack radioShown;
+    private String radioShownKey;
+    private long radioTitleAt;
 
     private MusicPlayer() {}
 
@@ -132,9 +144,12 @@ public final class MusicPlayer {
     /** Режим воспроизведения текущего трека. */
     public PlaybackType mode() { return playback == null ? PlaybackType.UNAVAILABLE : playback.type(); }
 
+    /** Звук идёт через встроенный движок (файлы, потоки, радио) — есть настоящий спектр. */
+    public boolean engineMode() { return mode() == PlaybackType.STREAM || mode() == PlaybackType.RADIO; }
+
     public boolean isPlaying() {
         return switch (mode()) {
-            case STREAM -> engine != null && (engine.state() == AudioEngine.State.PLAYING || engine.state() == AudioEngine.State.BUFFERING);
+            case STREAM, RADIO -> engine != null && (engine.state() == AudioEngine.State.PLAYING || engine.state() == AudioEngine.State.BUFFERING);
             case CLIENT -> SpotifyClient.now() != null ? SpotifyClient.now().playing() : status == Status.CLIENT;
             case CONNECT -> spState != null ? spState.playing() : status == Status.PLAYING || status == Status.BUFFERING;
             default -> false;
@@ -142,13 +157,14 @@ public final class MusicPlayer {
     }
 
     public double position() {
-        if (mode() == PlaybackType.STREAM && engine != null) return engine.position();
+        if (engineMode() && engine != null) return engine.position();
         if (mode() == PlaybackType.CLIENT && SpotifyClient.now() != null) return SpotifyClient.now().position();
         if (mode() == PlaybackType.CONNECT && spState != null) return spState.positionNow(System.currentTimeMillis()) / 1000.0;
         return 0;
     }
 
     public double duration() {
+        if (mode() == PlaybackType.RADIO) return 0;   // эфир бесконечный
         if (mode() == PlaybackType.STREAM && engine != null && engine.duration() > 0) return engine.duration();
         if (mode() == PlaybackType.CLIENT && SpotifyClient.now() != null) return SpotifyClient.now().duration();
         if (mode() == PlaybackType.CONNECT && spState != null && spState.durationMs() > 0) return spState.durationMs() / 1000.0;
@@ -157,6 +173,7 @@ public final class MusicPlayer {
 
     /** Название/исполнитель/обложка для показа: в режиме Spotify — то, что реально играет в приложении. */
     public MusicTrack display() {
+        if (mode() == PlaybackType.RADIO && station != null) return radioDisplay();
         if (mode() == PlaybackType.CONNECT && spState != null && spState.track() != null) return spState.track();
         if (current == null) return null;
         SpotifyClient.Now n = mode() == PlaybackType.CLIENT ? SpotifyClient.now() : null;
@@ -173,6 +190,7 @@ public final class MusicPlayer {
         if (url == null || url.isBlank()) { fail(MusicError.INVALID_LINK); return; }
         if (url.equals("local:")) { loadLocal(); return; }
         if (url.equals("fav:")) { loadFavorites(autoplay, startIndex, startPos); return; }
+        if (url.startsWith(RadioStation.PREFIX)) { restoreStation(url.substring(RadioStation.PREFIX.length()), autoplay); return; }
         if (url.equals(SpotifyProtocol.LIKED_ID)) {
             if (spotify().signedIn()) loadConnect(SpotifyProtocol.liked(-1), autoplay, startIndex);
             else fail(MusicError.SPOTIFY_LOGIN);
@@ -306,12 +324,22 @@ public final class MusicPlayer {
     // ------------------------------------------------------------------ избранное
     public boolean isFavorite(MusicTrack t) {
         if (t == null) return false;
+        if (t.source() == milk.oculusvisuals.music.model.Source.RADIO) {
+            for (RadioStation f : settings.favoriteStations) if (t.id().equals(f.id())) return true;
+            return false;
+        }
         for (MusicTrack f : settings.favorites) if (f.id().equals(t.id())) return true;
         return false;
     }
 
     public void toggleFavorite(MusicTrack t) {
         if (t == null) return;
+        if (t.source() == milk.oculusvisuals.music.model.Source.RADIO) {
+            if (station != null && t.id().equals(station.id())) toggleFavoriteStation(station);
+            else settings.favoriteStations.removeIf(f -> t.id().equals(f.id()));
+            settings.save();
+            return;
+        }
         if (!settings.favorites.removeIf(f -> f.id().equals(t.id()))) settings.favorites.add(0, t);
         settings.save();
     }
@@ -466,6 +494,11 @@ public final class MusicPlayer {
                 else startPlayback(current, playback, 0);
             }
             case EXTERNAL -> OpenLink.open(playback.uri() != null ? playback.uri() : current.pageUrl());
+            case RADIO -> {
+                // эфир не ставится на паузу (буфер устарел бы): стоп и переподключение заново
+                if (isPlaying()) { engine().stop(); status = Status.PAUSED; }
+                else if (station != null) startRadio(false);
+            }
             case CONNECT -> {
                 if (spState == null || spState.track() == null) { playIndex(Math.max(0, index)); return; }
                 boolean play = !spState.playing();
@@ -479,6 +512,7 @@ public final class MusicPlayer {
     }
 
     public void next() {
+        if (mode() == PlaybackType.RADIO) { stepStation(1); return; }
         if (mode() == PlaybackType.CONNECT && spState != null) { command(spotify().next(null)); spPolledAt = 0; return; }
         if (index < 0 && !order.isEmpty()) { playIndex(order.get(0)); return; }
         if (mode() == PlaybackType.CLIENT && SpotifyClient.fullControl() && queue.size() <= 1) { SpotifyClient.next(); return; }
@@ -490,6 +524,7 @@ public final class MusicPlayer {
     }
 
     public void previous() {
+        if (mode() == PlaybackType.RADIO) { stepStation(-1); return; }
         if (mode() == PlaybackType.CONNECT && spState != null) { command(spotify().previous(null)); spPolledAt = 0; return; }
         if (mode() == PlaybackType.CLIENT && SpotifyClient.fullControl() && queue.size() <= 1) { SpotifyClient.previous(); return; }
         if (position() > 3) { seek(0); return; }
@@ -502,6 +537,7 @@ public final class MusicPlayer {
     public void seekFraction(double f) { seek(Math.max(0, Math.min(1, f)) * duration()); }
 
     public void seek(double sec) {
+        if (mode() == PlaybackType.RADIO) return;   // перемотки в эфире нет
         if (mode() == PlaybackType.STREAM && engine != null) engine.seek(sec);
         else if (mode() == PlaybackType.CLIENT) SpotifyClient.seek(sec);
         else if (mode() == PlaybackType.CONNECT && spState != null) {
@@ -555,6 +591,8 @@ public final class MusicPlayer {
     public void clear() {
         loadToken++;
         stopPlayback();
+        station = null;
+        radioTitle = null;
         connectQueue = false;
         spState = null;
         queue.clear();
@@ -629,6 +667,127 @@ public final class MusicPlayer {
             if (api instanceof RemoteMusicApi remote) remote.saveState(settings.stateJson()).exceptionally(t -> null);
         }
     }
+
+    // ------------------------------------------------------------------ радио
+    public RadioStation station() { return station; }
+    /** Станция, которая сейчас выбрана в плеере (играет, на паузе или с ошибкой). */
+    public RadioStation radioStation() { return mode() == PlaybackType.RADIO ? station : null; }
+    /** Название трека из эфира («Исполнитель - Трек») или null. */
+    public String radioTitle() { return mode() == PlaybackType.RADIO ? radioTitle : null; }
+    /** Формат играющего потока («MP3 128», «AAC 96») или null. */
+    public String radioFormat() { return mode() == PlaybackType.RADIO && engine != null ? engine.liveFormat() : null; }
+
+    /** Включить станцию; context — список, по которому ходят «далее / назад» (выдача каталога, избранное). */
+    public void playStation(RadioStation s, List<RadioStation> context) {
+        if (s == null) return;
+        stationContext = context == null || context.isEmpty() ? List.of(s) : List.copyOf(context);
+        selectStation(s);
+        if (!s.supported()) { fail(MusicError.RADIO_FORMAT); return; }
+        startRadio(true);
+    }
+
+    /** Станция становится текущей «композицией» плеера (без запуска звука). */
+    private void selectStation(RadioStation s) {
+        ++loadToken;
+        if (mode() == PlaybackType.CONNECT) leaveConnect();   // радио включили — Spotify на паузу
+        stopPlayback();
+        station = s;
+        radioTitle = null;
+        radioShown = null;
+        current = s.toTrack();
+        index = -1;
+        changedAt = System.currentTimeMillis();
+        error = null;
+        playback = new PlaybackInfo(PlaybackType.RADIO, s.url(), s.codecLabel(), s.homepage(), s.name(), List.of());
+        status = Status.IDLE;
+        settings.lastUrl = s.id();
+        settings.lastStation = s;
+        settings.save();
+    }
+
+    private void startRadio(boolean click) {
+        RadioStation s = station;
+        if (s == null) return;
+        error = null;
+        status = Status.BUFFERING;
+        radioTitle = null;
+        radioShown = null;
+        RadioStation playing = s;
+        engine().playLive(s.url(), title -> { if (station == playing) { radioTitle = title; radioTitleAt = System.currentTimeMillis(); } });
+        if (click) RadioBrowser.get().click(s.uuid());
+    }
+
+    private void stepStation(int dir) {
+        if (station == null || stationContext.size() < 2) return;
+        int i = -1;
+        for (int k = 0; k < stationContext.size(); k++) if (stationContext.get(k).uuid().equals(station.uuid())) { i = k; break; }
+        // пропускаем станции, которые мод не сыграет
+        for (int step = 1; step <= stationContext.size(); step++) {
+            RadioStation n = stationContext.get(Math.floorMod(i + dir * step, stationContext.size()));
+            if (n.supported()) { playStation(n, stationContext); return; }
+        }
+    }
+
+    /** Восстановление после перезапуска: станция из music.json, без сети до нажатия «Играть». */
+    private void restoreStation(String uuid, boolean autoplay) {
+        RadioStation s = settings.lastStation;
+        if (s == null || !uuid.equals(s.uuid())) {
+            for (RadioStation f : settings.favoriteStations) if (f.uuid().equals(uuid)) s = f;
+        }
+        if (s == null) return;
+        boolean fav = false;
+        for (RadioStation f : settings.favoriteStations) if (f.uuid().equals(s.uuid())) fav = true;
+        stationContext = fav ? List.copyOf(settings.favoriteStations) : List.of(s);
+        selectStation(s);
+        if (autoplay && s.supported()) startRadio(false);
+    }
+
+    public boolean isFavoriteStation(RadioStation s) {
+        if (s == null) return false;
+        for (RadioStation f : settings.favoriteStations) if (f.uuid().equals(s.uuid())) return true;
+        return false;
+    }
+
+    public void toggleFavoriteStation(RadioStation s) {
+        if (s == null) return;
+        if (!settings.favoriteStations.removeIf(f -> f.uuid().equals(s.uuid()))) settings.favoriteStations.add(0, s);
+        settings.save();
+    }
+
+    /** Метка рекламы станции (отметка пользователя важнее встроенных правил). */
+    public AdRules.Ads ads(RadioStation s) { return AdRules.builtin().effective(s, settings.stationAds); }
+
+    /** Своя отметка: NONE / SOME, UNKNOWN — сбросить к встроенным правилам. */
+    public void markAds(RadioStation s, AdRules.Ads a) {
+        if (s == null) return;
+        if (a == null || a == AdRules.Ads.UNKNOWN) settings.stationAds.remove(s.uuid());
+        else settings.stationAds.put(s.uuid(), a.key());
+        settings.save();
+    }
+
+    /** Отметка пользователя (без правил) или UNKNOWN. */
+    public AdRules.Ads userAds(RadioStation s) { return s == null ? AdRules.Ads.UNKNOWN : AdRules.Ads.parse(settings.stationAds.get(s.uuid())); }
+
+    /** Что показывать для радио: трек из эфира (исполнитель / название), станция — «альбомом», обложка трека или логотип. */
+    private MusicTrack radioDisplay() {
+        RadioStation s = station;
+        String t = radioTitle;
+        String cover = settings.radioTrackCovers && t != null ? TrackCovers.get(t) : null;
+        if (cover == null) cover = s.favicon() == null || s.favicon().isBlank() ? null : s.favicon();
+        String key = t + "|" + cover;
+        if (radioShown != null && key.equals(radioShownKey)) return radioShown;
+        String[] sp = milk.oculusvisuals.music.audio.IcyReader.split(t);
+        String name = s.name() == null || s.name().isBlank() ? "Радиостанция" : s.name().trim();
+        String title = sp[1] != null ? sp[1] : name;
+        String artist = sp[0] != null ? sp[0] : t != null ? name : s.subtitle(2);
+        radioShown = new MusicTrack(s.id(), milk.oculusvisuals.music.model.Source.RADIO, title, artist, name, cover, 0,
+                PlaybackType.RADIO, s.homepage(), s.url(), true, null);
+        radioShownKey = key;
+        return radioShown;
+    }
+
+    /** Когда пришло последнее название из эфира (для анимации смены). */
+    public long radioTitleAt() { return radioTitleAt; }
 
     // ------------------------------------------------------------------ Spotify Connect
     /** Плейлист / альбом / «Любимые треки» из Spotify: первая страница в очередь, (авто)запуск на устройстве. */

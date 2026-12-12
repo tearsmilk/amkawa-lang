@@ -1,0 +1,36 @@
+{
+  "_comment": "Метки рекламы для каталога радио. match — регулярное выражение (без учёта регистра) по строке «название | адрес потока | сайт | теги», ads: none — рекламы нет или почти нет, some — бывает. Первое совпавшее правило побеждает, поэтому частные правила — выше общих. Станции без совпадений остаются без метки. Отметка пользователя (меню станции) важнее этих правил.",
+  "rules": [
+    {"match": "hostingradio\\.ru[^ |]*/rr_main|radio ?record ?fm|радио рекорд fm", "ads": "some", "note": "FM-эфир Радио Рекорд (основной поток) — коммерческий, с рекламой"},
+    {"match": "radiorecord\\.hostingradio\\.ru|radiorecord\\.ru|(^| )radio ?record|(^| )record (chill|minimal|deep|club|dance|hits)|\\(record\\)|- record( |$)|радио рекорд", "ads": "none", "note": "Каналы Radio Record (жанровые потоки) — без рекламы"},
+
+    {"match": "somafm", "ads": "none", "note": "SomaFM живёт на донатах слушателей"},
+    {"match": "radio ?paradise|radioparadise", "ads": "none", "note": "Radio Paradise — на поддержке слушателей"},
+    {"match": "nightride ?fm|nightride\\.fm", "ads": "none"},
+    {"match": "deutschlandfunk|dlf\\.de|(^| )fip( |$)|radiofrance|(^| )bbc |bbc radio|kexp", "ads": "none", "note": "Общественные / некоммерческие станции без рекламы"},
+    {"match": "(^| )yle( |$)|yle radio|ylex|yle\\.fi|yleradio|radio suomi( |$)", "ads": "none", "note": "YLE — общественное вещание Финляндии, рекламы в эфире нет"},
+
+    {"match": "(^| )1\\.fm|\\.1\\.fm|1fm\\.", "ads": "some", "note": "1.FM — бывают рекламные вставки"},
+
+    {"match": "европа ?плюс|europa ?plus|europaplus|emgsound|ep\\d+\\.?(hostingradio|streamr)", "ads": "some"},
+    {"match": "русское ?радио|russkoe ?radio|rusradio|(^| )rr-\\d", "ads": "some"},
+    {"match": "авторадио|avtoradio|autoradio", "ads": "some"},
+    {"match": "(^| )dfm( |$|\\.| -)|радио dfm|dfm[.-][a-z0-9.-]*hostingradio|dfm\\.ru", "ads": "some"},
+    {"match": "радио энерджи|радио энергия|energy ?fm|radio ?energy|(^| )nrj( |$)|nrj\\.|energyfm", "ads": "some", "note": "Радио Энергия / NRJ (в т. ч. NRJ Finland)"},
+    {"match": "love ?radio|лав ?радио|loveradio", "ads": "some"},
+    {"match": "хит ?fm|хит ?фм|hit ?fm|hitfm", "ads": "some"},
+    {"match": "ретро ?fm|ретро ?фм|retro ?fm|retrofm", "ads": "some"},
+    {"match": "дорожное|dorognoe|dorozhnoe", "ads": "some"},
+    {"match": "радио ?maximum|радио максимум|(^| )maximum( |$)|maximum\\.ru", "ads": "some"},
+    {"match": "шансон|chanson\\.ru|radioshanson", "ads": "some"},
+    {"match": "наше ?радио|nashe ?radio|nashe\\.ru", "ads": "some"},
+    {"match": "монте[ -]?карло|monte ?carlo|montecarlo", "ads": "some"},
+    {"match": "relax ?fm|релакс ?fm|relaxfm", "ads": "some"},
+    {"match": "comedy ?radio|юмор ?fm|humor ?fm|humorfm", "ads": "some"},
+    {"match": "радио ?дача|radio ?dacha|like ?fm|новое радио|novoe radio|радио ?звезда|business ?fm|вести ?fm|радио ?маяк|radiomayak|радио romantika|радио романтика|studio ?21|радио ?ваня|радио ?шоколад|радио ?мегаполис|радио ?jazz|радио ?зенит|спорт ?fm|детское радио", "ads": "some", "note": "Прочие крупные коммерческие FM-станции России"},
+
+    {"match": "radio ?nova|radionova", "ads": "some", "note": "Radio Nova (Финляндия; французская Nova тоже коммерческая)"},
+    {"match": "suomipop|radio ?rock\\.fi|(^| )radio ?rock( |$)|(^| )loop( |$)|loop\\.fi|bassoradio|basso ?radio|iskelmä|iskelma|groove ?fm|hitmix|radio ?aalto|radio ?pooki|helmiradio|radio ?city|(^| )easy ?hits|supla\\.fi|nelonenmedia|bauermedia\\.fi", "ads": "some", "note": "Коммерческие станции Финляндии (Bauer, Nelonen Media и др.)"},
+    {"match": "iloveradio|ilove ?radio|bigfm|big fm|energy (berlin|hamburg|münchen)|kiss ?fm|capital fm|heart (uk|fm)", "ads": "some", "note": "Крупные коммерческие сети Европы"}
+  ]
+}

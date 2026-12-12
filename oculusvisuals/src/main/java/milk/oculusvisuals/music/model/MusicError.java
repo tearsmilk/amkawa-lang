@@ -14,7 +14,10 @@ public enum MusicError {
     SPOTIFY_PREMIUM("Нужен Spotify Premium", "Spotify разрешает управлять воспроизведением только с Premium"),
     SPOTIFY_NO_DEVICE("Нет устройства Spotify", "Открой open.spotify.com в браузере и нажми там «Играть» один раз"),
     SPOTIFY_LOGIN("Войди в Spotify", "Меню «•••» → «Spotify» → «Войти в Spotify»"),
-    SPOTIFY_RATE_LIMIT("Spotify просит подождать", "Слишком много запросов — повторю через несколько секунд");
+    SPOTIFY_RATE_LIMIT("Spotify просит подождать", "Слишком много запросов — повторю через несколько секунд"),
+    RADIO_UNAVAILABLE("Станция недоступна", "Сервер станции не отвечает — попробуй другую"),
+    RADIO_FORMAT("Формат не поддерживается", "Станция вещает в OGG / FLAC / HLS — мод играет MP3 и AAC"),
+    RADIO_CATALOG("Каталог радио недоступен", "Radio Browser не отвечает — попробуй позже");
 
     public final String title;
     public final String hint;

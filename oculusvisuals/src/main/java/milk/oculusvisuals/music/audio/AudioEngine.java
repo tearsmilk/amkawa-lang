@@ -22,7 +22,7 @@ import java.util.function.Consumer;
 public final class AudioEngine {
     public enum State { IDLE, BUFFERING, PLAYING, PAUSED, ENDED, ERROR }
 
-    private record Request(long gen, String url, double startSec, double durationHint) {}
+    private record Request(long gen, String url, double startSec, double durationHint, boolean live, Consumer<String> onMeta) {}
 
     private final Object lock = new Object();
     private final Thread thread;
@@ -39,6 +39,9 @@ public final class AudioEngine {
     private final Spectrum spectrum = new Spectrum();
     private volatile Consumer<AudioEngine> onEnded = e -> {};
     private volatile Consumer<MusicError> onError = e -> {};
+    // радио: текущий живой поток (чтобы прервать чтение из другого потока), формат «MP3 128» / «AAC+ 64»
+    private volatile LiveStream liveStream;
+    private volatile String liveFormat;
 
     private SourceDataLine line;
     private AudioFormat lineFormat;
@@ -55,7 +58,8 @@ public final class AudioEngine {
     public void play(String url, double startSec, double durationHint) {
         synchronized (lock) {
             long gen = ++generation;
-            pending = new Request(gen, url, Math.max(0, startSec), durationHint);
+            abortLive();
+            pending = new Request(gen, url, Math.max(0, startSec), durationHint, false, null);
             paused = false;
             seekTo = -1;
             error = null;
@@ -66,9 +70,35 @@ public final class AudioEngine {
         }
     }
 
+    /**
+     * Живой поток радиостанции: без длительности и перемотки, с ICY-названиями (onMeta — из потока движка),
+     * переподключением при обрыве и поддержкой плейлистов .pls / .m3u. MP3 и AAC / HE-AAC.
+     */
+    public void playLive(String url, Consumer<String> onMeta) {
+        synchronized (lock) {
+            long gen = ++generation;
+            abortLive();
+            pending = new Request(gen, url, 0, 0, true, onMeta);
+            paused = false;
+            seekTo = -1;
+            error = null;
+            liveFormat = null;
+            state = State.BUFFERING;
+            positionSec = 0;
+            durationSec = 0;
+            lock.notifyAll();
+        }
+    }
+
+    private void abortLive() {
+        LiveStream ls = liveStream;
+        if (ls != null) ls.abort();
+    }
+
     public void stop() {
         synchronized (lock) {
             generation++;
+            abortLive();
             pending = null;
             state = State.IDLE;
             positionSec = 0;
@@ -90,6 +120,8 @@ public final class AudioEngine {
     public double duration() { return durationSec; }
     public MusicError error() { return error; }
     public Spectrum spectrum() { return spectrum; }
+    /** Формат играющего живого потока («MP3 128», «AAC+ 64») или null. */
+    public String liveFormat() { return liveFormat; }
 
     // --- поток движка ---------------------------------------------------------------------------------
     private void run() {
@@ -104,9 +136,15 @@ public final class AudioEngine {
                 pending = null;
             }
             try {
-                playRequest(r);
+                if (r.live) playLive(r); else playRequest(r);
             } catch (Throwable t) {
-                if (r.gen == generation) {
+                if (r.gen == generation && r.live) {
+                    MusicError e = liveError(t);
+                    OculusVisuals.LOGGER.warn("Радио: {}", t.toString());
+                    error = e;
+                    state = State.ERROR;
+                    onError.accept(e);
+                } else if (r.gen == generation) {
                     MusicError e = t instanceof MusicError.Failure f ? f.error
                             : t instanceof ResilientStream.HttpStatusException h ? (h.code == 401 ? MusicError.AUTH_REQUIRED : h.code == 403 || h.code == 451 ? MusicError.RESTRICTED : MusicError.UNAVAILABLE)
                             : t instanceof java.net.UnknownHostException || t instanceof java.net.ConnectException ? MusicError.OFFLINE
@@ -220,6 +258,79 @@ public final class AudioEngine {
     }
 
     private long framesAtBase;
+
+    // --- радио -------------------------------------------------------------------------------------------
+    /** Ошибка живого потока → то, что покажет виджет. */
+    private static MusicError liveError(Throwable t) {
+        while (t != null && !(t instanceof MusicError.Failure) && t.getCause() != null && t.getCause() != t
+                && !(t instanceof java.net.UnknownHostException) && !(t instanceof ResilientStream.HttpStatusException)) t = t.getCause();
+        if (t instanceof MusicError.Failure f) return f.error == MusicError.FORMAT ? MusicError.RADIO_FORMAT : f.error;
+        if (t instanceof java.net.UnknownHostException) return MusicError.RADIO_UNAVAILABLE;
+        return MusicError.RADIO_UNAVAILABLE;
+    }
+
+    private void playLive(Request r) throws Exception {
+        LiveStream ls = new LiveStream(r.url, title -> { if (r.gen == generation && r.onMeta != null) r.onMeta.accept(title); });
+        liveStream = ls;   // до подключения: смена станции прерывает и долгий connect к мёртвому серверу
+        if (r.gen != generation) { ls.abort(); liveStream = null; return; }
+        try { ls.connect(); }
+        catch (Exception e) { if (liveStream == ls) liveStream = null; throw e; }
+        Decoders.PcmDecoder dec = null;
+        short[] buf = new short[4608];
+        byte[] out = new byte[buf.length * 2];
+        gain = fades ? 0 : target();
+        try {
+            BufferedInputStream in = new BufferedInputStream(ls, 1 << 16);
+            Decoders.Format f = ls.format();
+            if (f == Decoders.Format.UNKNOWN) f = Decoders.sniff(in);
+            if (f == Decoders.Format.UNKNOWN) f = Decoders.Format.MP3;   // без типа и без сигнатуры — чаще всего MP3
+            dec = switch (f) {
+                case MP3 -> new Decoders.Mp3(in);
+                case AAC -> new Decoders.Aac(in);
+                default -> throw MusicError.RADIO_FORMAT.fail(ls.contentType());
+            };
+            ensureLine(dec.sampleRate(), dec.channels());
+            framesAtBase = line.getLongFramePosition();
+            double base = 0;
+            long lastFmt = 0;
+            while (r.gen == generation) {
+                if (paused) {
+                    if (line.isRunning()) line.stop();
+                    Thread.sleep(25);
+                    continue;
+                }
+                if (!line.isRunning()) line.start();
+                int n = dec.read(buf);
+                if (n < 0) throw MusicError.RADIO_UNAVAILABLE.fail("эфир оборвался");
+                if (n == 0) continue;
+                // после переподключения частота / каналы могли смениться (HE-AAC включает SBR не сразу)
+                if (lineFormat == null || Math.round(lineFormat.getSampleRate()) != dec.sampleRate() || lineFormat.getChannels() != dec.channels()) {
+                    base = positionSec;
+                    line.drain();
+                    ensureLine(dec.sampleRate(), dec.channels());
+                    framesAtBase = line.getLongFramePosition();
+                    line.start();
+                }
+                if (state == State.BUFFERING) state = State.PLAYING;
+                long now = System.currentTimeMillis();
+                if (now - lastFmt > 2000) {
+                    lastFmt = now;
+                    String c = dec instanceof Decoders.Aac ? "AAC" : "MP3";
+                    liveFormat = dec.bitrate() > 0 ? c + " " + Math.round(dec.bitrate() / 1000.0) : c;
+                }
+                applyGain(buf, n, dec.channels(), dec.sampleRate());
+                spectrum.push(buf, n, dec.channels());
+                for (int i = 0; i < n; i++) { out[i * 2] = (byte) buf[i]; out[i * 2 + 1] = (byte) (buf[i] >> 8); }
+                line.write(out, 0, n * 2);
+                positionSec = base + (line.getLongFramePosition() - framesAtBase) / (double) dec.sampleRate();
+            }
+            if (fades && line != null && line.isOpen()) line.flush();
+        } finally {
+            if (liveStream == ls) liveStream = null;
+            ls.abort();
+            if (dec != null) try { dec.close(); } catch (IOException ignored) {}
+        }
+    }
 
     private static Decoders.Format guess(String url, ResilientStream rs) {
         String ct = rs == null || rs.contentType == null ? "" : rs.contentType.toLowerCase();

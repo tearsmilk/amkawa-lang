@@ -12,6 +12,11 @@ repositories {
     mavenCentral()
 }
 
+// AAC-декодер для радио: классы JAAD (net.sourceforge.jaad.aac — public domain, правки JCodec — BSD-2) из jse-spi-aac.
+// В jar мода кладём только сам декодер, без SPI-обёртки javax.sound (она тянет LGPL-библиотеку tritonus
+// и регистрировала бы себя в AudioSystem). Лицензия — META-INF/licenses/JAAD.txt.
+configurations { aacDecoder }
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -20,6 +25,9 @@ dependencies {
     // MP3-декодер для музыки (LGPL, чистая Java) — вкладывается в jar мода
     implementation 'javazoom:jlayer:1.0.1'
     include 'javazoom:jlayer:1.0.1'
+
+    aacDecoder('io.github.jseproject:jse-spi-aac:1.1.0') { transitive = false }
+    implementation('io.github.jseproject:jse-spi-aac:1.1.0') { transitive = false }
 
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -30,6 +38,12 @@ processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') {
         expand 'version': project.version
+    }
+}
+
+jar {
+    from({ configurations.aacDecoder.collect { zipTree(it) } }) {
+        include 'net/sourceforge/jaad/**'
     }
 }
 
@@ -50,6 +64,8 @@ tasks.withType(JavaCompile).configureEach {
 
 test {
     useJUnitPlatform()
+    // сетевые проверки радио: ./gradlew test -Dov.net=true
+    systemProperty 'ov.net', System.getProperty('ov.net', 'false')
     testLogging { events 'failed'; exceptionFormat 'full' }
 }
 
