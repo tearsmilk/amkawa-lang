@@ -271,8 +271,10 @@ public final class AudioEngine {
 
     private void playLive(Request r) throws Exception {
         LiveStream ls = new LiveStream(r.url, title -> { if (r.gen == generation && r.onMeta != null) r.onMeta.accept(title); });
-        liveStream = ls;
+        liveStream = ls;   // до подключения: смена станции прерывает и долгий connect к мёртвому серверу
         if (r.gen != generation) { ls.abort(); liveStream = null; return; }
+        try { ls.connect(); }
+        catch (Exception e) { if (liveStream == ls) liveStream = null; throw e; }
         Decoders.PcmDecoder dec = null;
         short[] buf = new short[4608];
         byte[] out = new byte[buf.length * 2];

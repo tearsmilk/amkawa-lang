@@ -18,7 +18,7 @@ class LiveRadioNetworkTest {
 
     private static Result run(String url, Boolean aac, int seconds) throws Exception {
         AtomicReference<String> title = new AtomicReference<>();
-        try (LiveStream ls = new LiveStream(url, title::set)) {
+        try (LiveStream ls = new LiveStream(url, title::set).connect()) {
             BufferedInputStream in = new BufferedInputStream(ls, 1 << 16);
             Decoders.Format f = ls.format();
             if (f == Decoders.Format.UNKNOWN) f = Decoders.sniff(in);
@@ -65,5 +65,19 @@ class LiveRadioNetworkTest {
         Result r = run("https://somafm.com/groovesalad.pls", null, 4);
         assertTrue(r.rms > 50, "тишина вместо музыки: " + r.rms);
         assertNotNull(r.title);
+    }
+
+    @Test
+    void engineReportsHlsAndDeadStations() throws Exception {
+        AudioEngine e = new AudioEngine();
+        e.playLive("http://hls-02-europaplus.emgsound.ru/11/playlist.m3u8", t -> {});
+        long end = System.currentTimeMillis() + 30_000;
+        while (e.state() != AudioEngine.State.ERROR && System.currentTimeMillis() < end) Thread.sleep(50);
+        assertEquals(milk.oculusvisuals.music.model.MusicError.RADIO_FORMAT, e.error(), "HLS — «формат не поддерживается»");
+        e.playLive("http://nonexistent-station.invalid/stream", t -> {});
+        end = System.currentTimeMillis() + 30_000;
+        while (e.state() != AudioEngine.State.ERROR && System.currentTimeMillis() < end) Thread.sleep(50);
+        assertEquals(milk.oculusvisuals.music.model.MusicError.RADIO_UNAVAILABLE, e.error());
+        e.stop();
     }
 }

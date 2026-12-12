@@ -43,17 +43,24 @@ public final class LiveStream extends InputStream {
     private final Consumer<String> onTitle;
     private volatile Conn conn;
     private volatile boolean closed;
+    /** Как прервать соединение, которое сейчас открывается (сокет / запрос), — для abort() из другого потока. */
+    private volatile Runnable inflight;
     private int retries;
     private long sinceReconnect;
     private String contentType = "";
     private String name;
 
-    public LiveStream(String url, Consumer<String> onTitle) throws IOException {
+    public LiveStream(String url, Consumer<String> onTitle) {
         this.url = url;
         this.onTitle = onTitle;
-        this.conn = open(url, 0);
+    }
+
+    /** Подключиться (блокирует до первого ответа; abort() из другого потока прерывает и это). */
+    public LiveStream connect() throws IOException {
+        conn = open(url, 0);
         contentType = conn.contentType == null ? "" : conn.contentType;
         name = conn.name;
+        return this;
     }
 
     /** Тип содержимого первого ответа (audio/mpeg, audio/aacp…). */
@@ -83,6 +90,7 @@ public final class LiveStream extends InputStream {
         while (true) {
             if (closed) return -1;
             Conn c = conn;
+            if (c == null) throw new IOException("поток не подключён");
             IOException failure;
             try {
                 int n = c.body.read(b, off, len);
@@ -103,6 +111,7 @@ public final class LiveStream extends InputStream {
 
     private void reconnect(IOException why) throws IOException {
         try { conn.closer.run(); } catch (Exception ignored) {}
+        if (closed) return;
         while (!closed) {
             if (retries >= MAX_RETRIES) throw why;
             retries++;
@@ -123,6 +132,8 @@ public final class LiveStream extends InputStream {
     /** Закрыть из любого потока: прерывает блокирующее чтение, переподключений больше не будет. */
     public void abort() {
         closed = true;
+        Runnable f = inflight;
+        if (f != null) try { f.run(); } catch (Exception ignored) {}
         Conn c = conn;
         if (c != null) try { c.closer.run(); } catch (Exception ignored) {}
     }
@@ -186,7 +197,9 @@ public final class LiveStream extends InputStream {
         if (uri.getRawQuery() != null) path += "?" + uri.getRawQuery();
         Socket s = new Socket();
         Runnable closer = () -> { try { s.close(); } catch (IOException ignored) {} };
+        inflight = closer;
         try {
+            if (closed) throw new IOException("закрыто");
             s.connect(new InetSocketAddress(host, port), 8000);
             s.setSoTimeout(15000);
             OutputStream out = s.getOutputStream();
@@ -242,11 +255,19 @@ public final class LiveStream extends InputStream {
             throw MusicError.RADIO_UNAVAILABLE.fail("плохой адрес " + u);
         }
         HttpResponse<InputStream> r;
+        java.util.concurrent.CompletableFuture<HttpResponse<InputStream>> f = HTTPS.sendAsync(req, HttpResponse.BodyHandlers.ofInputStream());
+        inflight = () -> f.cancel(true);
+        if (closed) f.cancel(true);
         try {
-            r = HTTPS.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            r = f.get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("прервано");
+        } catch (java.util.concurrent.CancellationException e) {
+            throw new IOException("прервано");
+        } catch (java.util.concurrent.ExecutionException e) {
+            if (e.getCause() instanceof IOException io) throw io;
+            throw new IOException(e.getCause());
         }
         Map<String, String> h = new HashMap<>();
         r.headers().map().forEach((k, v) -> { if (!v.isEmpty()) h.put(k.toLowerCase(Locale.ROOT), v.get(0)); });
