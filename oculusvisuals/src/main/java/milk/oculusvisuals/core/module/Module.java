@@ -68,6 +68,7 @@ public abstract class Module {
     public void toggle() {
         setEnabled(!enabled);
         milk.oculusvisuals.core.hud.Notifications.moduleToggled(this);
+        milk.oculusvisuals.modules.world.SoundsModule.moduleToggled(this, enabled);
     }
 
     /** Включён ли модуль по умолчанию в новом профиле. */

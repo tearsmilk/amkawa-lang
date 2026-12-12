@@ -23,6 +23,7 @@
     "ItemEntityRenderStateMixin",
     "ItemEntityRendererMixin",
     "ItemInHandRendererMixin",
+    "LevelRendererMixin",
     "LevelWeatherMixin",
     "LightTextureMixin",
     "LivingEntityMixin",
@@ -31,6 +32,12 @@
     "PostPassAccessor",
     "RenderSectionAccessor",
     "ScreenEffectRendererMixin",
+    "SeasonPlantsMixin",
+    "SeasonTintMixin",
+    "ShaderSourceMixin",
+    "SoundChannelMixin",
+    "SoundEngineMixin",
+    "TerrainLayerMixin",
     "WeatherEffectRendererMixin"
   ],
   "injectors": {
