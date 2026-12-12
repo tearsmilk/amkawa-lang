@@ -91,6 +91,8 @@ public class OculusMenuScreen extends Screen {
 
     @Override
     protected void init() {
+        // в 26.x (SDL3) символы приходят только при включённом вводе текста — иначе поиск и поля молчат
+        minecraft.textInputManager().startTextInput(this);
         ModuleRegistry.get(ThemeModule.class).onMenuOpen();
         open.to(1f);
         openSpring.to(1f);
@@ -1052,6 +1054,12 @@ public class OculusMenuScreen extends Screen {
             if (focused == search) listScroll.snap(0);
         }
         return true;
+    }
+
+    @Override
+    public void removed() {
+        minecraft.textInputManager().stopTextInput(this);
+        super.removed();
     }
 
     @Override

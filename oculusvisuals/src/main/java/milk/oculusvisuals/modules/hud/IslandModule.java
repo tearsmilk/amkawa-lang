@@ -31,6 +31,8 @@ public class IslandModule extends HudModule {
 
     private final Anim width = new Anim(80, 9f);
     private final Anim musicMix = new Anim(0, 7f);
+    /** Уезжает вверх, пока открыт список игроков (TAB), чтобы не перекрывать его. */
+    private final Anim tabHide = new Anim(0, 12f);
     private final Anim[] barAnims = new Anim[8];
     private String marqueeText = "";
     private long marqueeStart = System.currentTimeMillis();
@@ -79,6 +81,15 @@ public class IslandModule extends HudModule {
     @Override
     protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         setSize(BOX_W, H + 2);
+        tabHide.to(!editor && mc().options.keyPlayerList.isDown() ? 1 : 0);
+        float hide = tabHide.get();
+        if (hide > 0.995f) return;
+        g.pose().pushMatrix();
+        g.pose().translate(0, -(y() + H + 8) * Anim.easeInOut(hide));
+        try { draw(g, editor); } finally { g.pose().popMatrix(); }
+    }
+
+    private void draw(GuiGraphicsExtractor g, boolean editor) {
         MusicModule music = ModuleRegistry.get(MusicModule.class);
         NowPlaying.Track track = music.track();
         if (track == null && editor) track = new NowPlaying.Track("Название трека", "Исполнитель", "", true);
