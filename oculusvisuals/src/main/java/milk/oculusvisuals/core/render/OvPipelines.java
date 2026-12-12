@@ -97,6 +97,36 @@ public final class OvPipelines {
             .withCull(true)
             .build());
 
+    // ------------------------------------------------------------------------------------- шейдерное небо
+    /** Небо: угол экрана, луч взгляда + время, оттенок, направление на солнце + ночь, цвет тумана. */
+    public static final VertexFormat SKY_FORMAT = VertexFormat.builder(0)
+            .addAttribute("Corner", GpuFormat.RG32_FLOAT)
+            .addAttribute("RayTime", GpuFormat.RGBA32_FLOAT)
+            .addAttribute("Tint", GpuFormat.RGBA32_FLOAT)
+            .addAttribute("Sun", GpuFormat.RGBA32_FLOAT)
+            .addAttribute("Fog", GpuFormat.RGBA32_FLOAT)
+            .build();
+
+    /** Варианты неба модуля «Шейдерное небо» — по порядку SkyShaderModule.PRESETS (без «Обычного»). */
+    public static final String[] SKY_SHADERS = {"atmosphere", "nebula", "nebula_warp", "plasma", "vortex"};
+    public static final RenderPipeline[] SKY = sky();
+
+    private static RenderPipeline[] sky() {
+        RenderPipeline[] out = new RenderPipeline[SKY_SHADERS.length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = RenderPipelines.registerOptional(RenderPipeline.builder()
+                    .withLocation(id("pipeline/sky_" + SKY_SHADERS[i]))
+                    .withVertexShader(id("core/ov_sky"))
+                    .withFragmentShader(id("core/ov_sky_" + SKY_SHADERS[i]))
+                    .withVertexBinding(0, SKY_FORMAT)
+                    .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                    .withCull(false)
+                    .withColorTargetState(ColorTargetState.DEFAULT)
+                    .build());
+        }
+        return out;
+    }
+
     /** Загрузить класс (и зарегистрировать конвейеры) — вызывается из инициализации клиента. */
     public static void init() {}
 
