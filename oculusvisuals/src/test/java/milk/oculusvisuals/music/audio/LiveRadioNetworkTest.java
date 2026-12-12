@@ -80,4 +80,16 @@ class LiveRadioNetworkTest {
         assertEquals(milk.oculusvisuals.music.model.MusicError.RADIO_UNAVAILABLE, e.error());
         e.stop();
     }
+
+    @Test
+    void catalogSearchAndAds() throws Exception {
+        var rb = milk.oculusvisuals.music.radio.RadioBrowser.get();
+        var page = rb.search(new milk.oculusvisuals.music.radio.RadioBrowser.Query("", "phonk", null, null), 0).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        assertFalse(page.isEmpty(), "каталог пуст");
+        var rules = milk.oculusvisuals.music.radio.AdRules.builtin();
+        for (var st : page.subList(0, Math.min(10, page.size())))
+            System.out.println("  " + st.name() + " | " + st.formatLabel() + " | " + st.subtitle(2) + " | " + rules.classify(st));
+        var ru = rb.search(new milk.oculusvisuals.music.radio.RadioBrowser.Query("", "rap", true, "RU", null), 0).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        assertFalse(ru.isEmpty());
+    }
 }
