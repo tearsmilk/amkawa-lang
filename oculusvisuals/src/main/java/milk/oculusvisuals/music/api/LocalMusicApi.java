@@ -59,6 +59,7 @@ public final class LocalMusicApi implements MusicApi {
                         "", null, null, 0, PlaybackType.STREAM, link.url(), link.url(), true, null));
                 yield CompletableFuture.completedFuture(new ResolveResult(t, null, List.of()));
             }
+            case RADIO -> CompletableFuture.failedFuture(MusicError.UNSUPPORTED_PLATFORM.fail("радио — во вкладке «Радио»"));
             case CUSTOM -> CompletableFuture.failedFuture(link.kind() == LinkParser.Kind.UNKNOWN
                     ? MusicError.UNSUPPORTED_PLATFORM.fail(url) : MusicError.API_ERROR.fail("Свой сервис — через сервер Music Bridge"));
         };

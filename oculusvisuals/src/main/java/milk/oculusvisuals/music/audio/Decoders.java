@@ -21,7 +21,10 @@ import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
 
-/** Декодеры в 16-битный PCM: MP3 (JLayer), WAV (javax.sound), OGG Vorbis (stb_vorbis из LWJGL Minecraft). */
+/**
+ * Декодеры в 16-битный PCM: MP3 (JLayer), WAV (javax.sound), OGG Vorbis (stb_vorbis из LWJGL Minecraft),
+ * AAC / HE-AAC в ADTS (радио, .aac / .aacp) — JAAD (public domain, правки JCodec — BSD-2).
+ */
 final class Decoders {
     private Decoders() {}
 
@@ -202,5 +205,107 @@ final class Decoders {
             if (data != null) MemoryUtil.memFree(data);
             data = null;
         }
+    }
+
+    // ------------------------------------------------------------------ AAC (ADTS)
+    /**
+     * AAC-LC / HE-AAC (SBR, PS) в кадрах ADTS — так вещают радиостанции (audio/aac, audio/aacp). Кадры ищем сами по
+     * синхрослову и длине из заголовка: после обрыва и переподключения декодер просто находит следующий кадр,
+     * битые кадры пропускаются. Если в потоке меняется профиль / частота / каналы — декодер пересоздаётся.
+     */
+    static final class Aac implements PcmDecoder {
+        private static final int MAX_BAD = 120;
+        private final InputStream in;
+        private final byte[] head = new byte[9];
+        private net.sourceforge.jaad.aac.Decoder dec;
+        private final net.sourceforge.jaad.aac.SampleBuffer out = new net.sourceforge.jaad.aac.SampleBuffer();
+        private int dsiKey = -1;
+        private short[] pending;
+        private int pendingLen, pendingPos, rate, channels, bitrate;
+
+        Aac(InputStream in) throws IOException {
+            this.in = in;
+            out.setBigEndian(false);
+            if (!decodeNext()) throw new IOException("AAC: не найдено ни одного кадра");
+        }
+
+        /** Следующий кадр ADTS: false — поток кончился. */
+        private boolean decodeNext() throws IOException {
+            int bad = 0;
+            while (true) {
+                if (!sync()) return false;
+                // остаток заголовка: 5 байт (7 всего), ещё 2 — CRC, если есть
+                if (in.readNBytes(head, 2, 5) < 5) return false;
+                boolean noCrc = (head[1] & 0x01) != 0;
+                int profile = (head[2] >> 6) & 0x3;          // 0 — Main, 1 — LC, 2 — SSR
+                int sf = (head[2] >> 2) & 0xF;
+                int ch = ((head[2] & 0x1) << 2) | ((head[3] >> 6) & 0x3);
+                int len = ((head[3] & 0x3) << 11) | ((head[4] & 0xFF) << 3) | ((head[5] >> 5) & 0x7);
+                int hdr = noCrc ? 7 : 9;
+                if (sf > 12 || len < hdr + 1) { if (++bad > MAX_BAD) throw new IOException("AAC: поток не похож на ADTS"); continue; }
+                if (!noCrc && in.readNBytes(head, 7, 2) < 2) return false;
+                byte[] frame = in.readNBytes(len - hdr);
+                if (frame.length < len - hdr) return false;
+                int key = profile << 8 | sf << 4 | ch;
+                try {
+                    if (dec == null || key != dsiKey) {
+                        // AudioSpecificConfig: 5 бит профиля (+1), 4 бита частоты, 4 бита каналов
+                        byte[] dsi = {(byte) (((profile + 1) << 3) | (sf >> 1)), (byte) (((sf & 1) << 7) | (ch << 3))};
+                        dec = new net.sourceforge.jaad.aac.Decoder(dsi);
+                        dsiKey = key;
+                    }
+                    dec.decodeFrame(frame, out);
+                } catch (Exception broken) {
+                    // битый кадр (середина потока после переподключения, ложное синхрослово) — дальше
+                    if (++bad > MAX_BAD) throw new IOException("AAC: не декодируется (" + broken.getMessage() + ")", broken);
+                    continue;
+                }
+                byte[] pcm = out.getData();
+                int n = pcm.length / 2;
+                if (n == 0 || out.getSampleRate() <= 0) { if (++bad > MAX_BAD) throw new IOException("AAC: пустые кадры"); continue; }
+                if (pending == null || pending.length < n) pending = new short[n];
+                for (int i = 0; i < n; i++) pending[i] = (short) ((pcm[i * 2] & 0xFF) | (pcm[i * 2 + 1] << 8));
+                pendingLen = n;
+                pendingPos = 0;
+                rate = out.getSampleRate();
+                channels = Math.max(1, out.getChannels());
+                double eb = out.getEncodedBitrate();
+                if (eb > 0) bitrate = (int) Math.round(eb);
+                return true;
+            }
+        }
+
+        /** Синхрослово ADTS: 0xFFF + layer 00 (байты FF Fx/F9). */
+        private boolean sync() throws IOException {
+            int b = in.read();
+            for (long skipped = 0; skipped < 1 << 20; skipped++) {
+                if (b < 0) return false;
+                if (b == 0xFF) {
+                    int c = in.read();
+                    if (c < 0) return false;
+                    if ((c & 0xF6) == 0xF0) { head[0] = (byte) 0xFF; head[1] = (byte) c; return true; }
+                    b = c;
+                    continue;
+                }
+                b = in.read();
+            }
+            throw new IOException("AAC: нет синхрослова ADTS");
+        }
+
+        @Override public int sampleRate() { return rate; }
+        @Override public int channels() { return channels; }
+        @Override public int bitrate() { return bitrate; }
+
+        @Override
+        public int read(short[] buf) throws IOException {
+            if (pendingPos >= pendingLen && !decodeNext()) return -1;
+            // кусок кратен числу каналов, чтобы не перепутать левый и правый
+            int n = Math.min(buf.length - buf.length % channels, pendingLen - pendingPos);
+            System.arraycopy(pending, pendingPos, buf, 0, n);
+            pendingPos += n;
+            return n;
+        }
+
+        @Override public void close() throws IOException { in.close(); }
     }
 }

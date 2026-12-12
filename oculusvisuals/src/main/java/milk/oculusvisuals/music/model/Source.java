@@ -8,7 +8,9 @@ public enum Source {
     YOUTUBE_MUSIC("YouTube Music", "YM", 0xFFFF2D55),
     AUDIUS("Audius", "A", 0xFFCC0FE0),
     CUSTOM("Свой сервис", "N", 0xFFD97757),
-    DIRECT("Файл", "♪", 0xFF8E8E93);
+    DIRECT("Файл", "♪", 0xFF8E8E93),
+    /** Интернет-радио из каталога Radio Browser. */
+    RADIO("Радио", "R", 0xFFE5484D);
 
     public final String title;
     public final String badge;
