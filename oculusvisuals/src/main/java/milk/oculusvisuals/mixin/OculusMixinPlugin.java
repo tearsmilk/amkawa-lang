@@ -10,7 +10,7 @@ import java.util.Set;
 
 /** Отключает миксины, которые конфликтуют с Sodium (он заменяет отрисовку чанков). */
 public class OculusMixinPlugin implements IMixinConfigPlugin {
-    private static final Set<String> NOT_WITH_SODIUM = Set.of("ChunkAnimatorMixin", "RenderSectionAccessor");
+    private static final Set<String> NOT_WITH_SODIUM = Set.of("ChunkAnimatorMixin", "RenderSectionAccessor", "TerrainLayerMixin", "SeasonPlantsMixin");
     private boolean sodium;
 
     @Override public void onLoad(String mixinPackage) {

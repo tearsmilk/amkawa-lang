@@ -42,6 +42,8 @@ public final class OculusVisualsClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         milk.oculusvisuals.core.render.OvPipelines.init();
+        milk.oculusvisuals.core.fx.TerrainFx.init();
+        milk.oculusvisuals.core.fx.TerrainPacks.register();
         registerModules();
         ConfigManager.init(FabricLoader.getInstance().getConfigDir());
 
@@ -182,6 +184,12 @@ public final class OculusVisualsClient implements ClientModInitializer {
         ModuleRegistry.register(new WorldColorModule());
         ModuleRegistry.register(new SeasonGradeModule());
         ModuleRegistry.register(new BloomModule());
+        ModuleRegistry.register(new AmbientSeasonsModule());
+        ModuleRegistry.register(new SnowCoverModule());
+        ModuleRegistry.register(new WetWorldModule());
+        ModuleRegistry.register(new GrassWindModule());
+        ModuleRegistry.register(new SoundsModule());
+        ModuleRegistry.register(new RtxSoundsModule());
         ModuleRegistry.register(new MotionBlurModule());
         // Прочее
         ModuleRegistry.register(new AspectRatioModule());
@@ -203,6 +211,7 @@ public final class OculusVisualsClient implements ClientModInitializer {
     private static void tick(Minecraft mc) {
         ConfigManager.tick();
         milk.oculusvisuals.music.MusicPlayer.tickIfStarted();
+        milk.oculusvisuals.core.fx.TerrainPacks.tick();
         if (mc.level != null) {
             Targets.tick();
             ParticleSystem.tick();
