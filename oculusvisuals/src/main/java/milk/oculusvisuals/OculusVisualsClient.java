@@ -191,6 +191,13 @@ public final class OculusVisualsClient implements ClientModInitializer {
         ModuleRegistry.register(new SoundsModule());
         ModuleRegistry.register(new RtxSoundsModule());
         ModuleRegistry.register(new MotionBlurModule());
+        ModuleRegistry.register(new SkyShaderModule());
+        ModuleRegistry.register(new SsaoModule());
+        ModuleRegistry.register(new SsrModule());
+        ModuleRegistry.register(new VolumetricLightModule());
+        ModuleRegistry.register(new CausticsModule());
+        ModuleRegistry.register(new DynamicLightsModule());
+        ModuleRegistry.register(new GlassVaporModule());
         // Прочее
         ModuleRegistry.register(new AspectRatioModule());
         ModuleRegistry.register(new EndCrystalModule());

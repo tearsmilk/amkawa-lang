@@ -38,6 +38,7 @@
     "SoundChannelMixin",
     "SoundEngineMixin",
     "TerrainLayerMixin",
+    "SkyRendererMixin",
     "WeatherEffectRendererMixin"
   ],
   "injectors": {
