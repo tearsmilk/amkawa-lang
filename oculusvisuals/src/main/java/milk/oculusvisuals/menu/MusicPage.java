@@ -294,26 +294,14 @@ final class MusicPage {
         float beat = beat();
         // свечение цветом обложки
         for (int i = 4; i >= 1; i--) {
-            int r = cs / 2 + i * 14 + Math.round(beat * 8);
+            int r = Math.round(cs * 0.43f) + i * 9 + Math.round(beat * 6);
             Render2D.circle(g, cx + cs / 2, cy + cs / 2, r, ColorUtil.withAlpha(tint, Math.round((10 + (4 - i) * 6) * a)));
         }
-        vinyl(g, t, cx + cs / 2f, cy + cs / 2f, cs / 2f, a);
-        if (track != null) {
-            boolean fav = player.isFavorite(track);
-            int hs = 30, hx = cx + cs - hs - 12, hy = cy + 12;
-            float hh = hover("bigheart", hx, hy, hs, hs), ph = ui.press("bigheart", hx, hy, hs, hs);
-            ui.pushPress(g, hx, hy, hs, hs, ph);
-            Gfx.circle(g, hx + hs / 2f, hy + hs / 2f, hs / 2f, ColorUtil.withAlpha(0xFF000000, Math.round(90 + 50 * hh)));
-            Gfx.ring(g, hx + hs / 2f, hy + hs / 2f, hs / 2f, 1f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(30 + 40 * hh)));
-            heartIcon(g, hx + hs / 2f, hy + hs / 2f, 15, fav, fav ? heartColor(t) : ColorUtil.withAlpha(0xFFFFFFFF, Math.round(190 + 65 * hh)));
-            ui.pop(g);
-            screen.hits.add(new OculusMenuScreen.Hit(hx, hy, hs, hs, b -> player.toggleFavorite(track), null, null, null));
-            platformBadge(g, t, track.source(), cx + 12, cy + 12);
-            RadioStation rs = player.radioStation();
-            if (rs != null) {
-                AdRules.Ads ads = ads(rs);
-                if (ads != AdRules.Ads.UNKNOWN) adBadge(g, t, ads, cx + 12, cy + 38, 255, false);
-            }
+        vinyl(g, t, cx + cs / 2f, cy + cs / 2f, cs / 2f * 0.86f, a);
+        RadioStation rsAd = track != null ? player.radioStation() : null;
+        if (rsAd != null) {
+            AdRules.Ads ads = ads(rsAd);
+            if (ads != AdRules.Ads.UNKNOWN) adBadge(g, t, ads, cx + 12, cy + 12, 255, false);
         }
         // визуализатор
         int vb = bands.length, vw = cs + 40, gap = 3, bw = Math.max(2, (vw - (vb - 1) * gap) / vb), vh = 34;
@@ -513,7 +501,7 @@ final class MusicPage {
                 continue;
             }
             float ap = Anim.easeOut(Math.min(1, Math.max(0, (now - queueLoadedAt - Math.min(i, 14) * 35) / 300f)));
-            row(g, t, q.get(i), i, x + 8 + Math.round((1 - ap) * 16), ry, w - 16, rowH, a * ap, top, bottom);
+            row(g, t, q.get(i), i, x + 8 + Math.round((1 - ap) * 16), ry, w - (queueMax > 0 ? 26 : 16), rowH, a * ap, top, bottom);
         }
         Gfx.popClip();
         Render2D.unscissor(g);
@@ -525,7 +513,7 @@ final class MusicPage {
         }
         screen.hits.add(new OculusMenuScreen.Hit(x, top, w, bottom - top, null, null,
                 d -> queueScroll.to(Math.max(0, Math.min(queueMax, queueScroll.target() - d.floatValue() * 46))), null));
-        ui.scrollbar(g, t, "queue", x + w - 7, top + 4, bottom - top - 8, sc, queueMax, v -> queueScroll.snap((float) v));
+        ui.scrollbar(g, t, "queue", x + w - 13, top + 4, bottom - top - 8, sc, queueMax, v -> queueScroll.snap((float) v));
     }
 
     private void row(GuiGraphicsExtractor g, Theme t, MusicTrack tr, int i, int x, int y, int w, int h, float a, int top, int bottom) {
@@ -721,7 +709,7 @@ final class MusicPage {
                 continue;
             }
             float ap = Anim.easeOut(Math.min(1, Math.max(0, (now - radioLoadedAt - Math.min(i, 14) * 30) / 300f)));
-            stationRow(g, t, list.get(i), i, list, x + 8 + Math.round((1 - ap) * 16), ry, w - 16, rowH, a * ap, top, bot);
+            stationRow(g, t, list.get(i), i, list, x + 8 + Math.round((1 - ap) * 16), ry, w - (radioMax > 0 ? 26 : 16), rowH, a * ap, top, bot);
         }
         Gfx.popClip();
         Render2D.unscissor(g);
@@ -739,7 +727,7 @@ final class MusicPage {
         }
         screen.hits.add(new OculusMenuScreen.Hit(x, top, w, bot - top, null, null,
                 d -> radioScroll.to(Math.max(0, Math.min(radioMax, radioScroll.target() - d.floatValue() * 52))), null));
-        ui.scrollbar(g, t, "radio", x + w - 7, top + 4, bot - top - 8, sc, radioMax, v -> radioScroll.snap((float) v));
+        ui.scrollbar(g, t, "radio", x + w - 13, top + 4, bot - top - 8, sc, radioMax, v -> radioScroll.snap((float) v));
     }
 
     /** Чипы с переносом строк; возвращает y под ними. */
