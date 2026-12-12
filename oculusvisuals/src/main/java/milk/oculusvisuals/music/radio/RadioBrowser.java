@@ -34,8 +34,13 @@ public final class RadioBrowser {
         Order(String key) { this.key = key; }
     }
 
-    /** Запрос каталога: часть названия, тег (жанр), код страны (ISO 3166-1 alpha-2). Пустые поля не учитываются. */
-    public record Query(String name, String tag, String countryCode, Order order) {
+    /**
+     * Запрос каталога: часть названия, тег (жанр), код страны (ISO 3166-1 alpha-2). Пустые поля не учитываются.
+     * tagExact — тег целиком (иначе «rap» находит и «discography»).
+     */
+    public record Query(String name, String tag, boolean tagExact, String countryCode, Order order) {
+        public Query(String name, String tag, String countryCode, Order order) { this(name, tag, false, countryCode, order); }
+
         public Query {
             name = name == null ? "" : name.trim();
             tag = tag == null ? "" : tag.trim();
@@ -96,7 +101,7 @@ public final class RadioBrowser {
     static String searchPath(Query q, int offset, int limit) {
         StringBuilder sb = new StringBuilder("/json/stations/search?hidebroken=true");
         if (!q.name().isEmpty()) sb.append("&name=").append(Http.enc(q.name()));
-        if (!q.tag().isEmpty()) sb.append("&tag=").append(Http.enc(q.tag()));
+        if (!q.tag().isEmpty()) sb.append("&tag=").append(Http.enc(q.tag())).append(q.tagExact() ? "&tagExact=true" : "");
         if (!q.countryCode().isEmpty()) sb.append("&countrycode=").append(Http.enc(q.countryCode()));
         sb.append("&order=").append(q.order().key).append("&reverse=true");
         sb.append("&limit=").append(limit).append("&offset=").append(Math.max(0, offset));

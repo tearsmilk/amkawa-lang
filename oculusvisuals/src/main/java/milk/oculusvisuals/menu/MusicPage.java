@@ -16,6 +16,9 @@ import milk.oculusvisuals.music.model.MusicError;
 import milk.oculusvisuals.music.model.MusicTrack;
 import milk.oculusvisuals.music.model.PlaybackType;
 import milk.oculusvisuals.music.model.Source;
+import milk.oculusvisuals.music.radio.AdRules;
+import milk.oculusvisuals.music.radio.RadioBrowser;
+import milk.oculusvisuals.music.radio.RadioStation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
@@ -24,6 +27,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import milk.oculusvisuals.core.util.Keys;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +36,7 @@ import java.util.Map;
  * Музыка в меню OculusVisuals: поле ссылки в шапке (с значками платформ), большая обложка с визуализатором,
  * панель плейлиста справа и нижняя панель плеера, которая видна во всех разделах меню.
  * Сердечко добавляет трек в «Избранное» (свой плейлист в music.json). Музыка играет независимо от меню.
+ * Вкладка «Радио» на месте панели плейлиста — каталог Radio Browser: поиск, жанры-чипы, метки рекламы, избранные станции.
  */
 final class MusicPage {
     private static final int PAD = 16, LIST_W = 384;
@@ -80,10 +85,54 @@ final class MusicPage {
     private float spMax;
     private long spCopiedAt;
 
-    void blur() { focused = false; idFocused = false; }
+    // вкладки панели справа: плейлист / радио
+    private enum Tab { QUEUE, RADIO }
+    private Tab tab = Tab.QUEUE;
+    private final Anim tabMix = new Anim(0f, 14f);
+
+    // каталог радио
+    private record Chip(String id, String label, String tag, boolean exact, String cc) {}
+    private static final List<Chip> CHIPS = List.of(
+            new Chip("fav", "Избранные", null, false, null),
+            new Chip("top", "Популярные", null, false, null),
+            new Chip("phonk", "Фонк", "phonk", false, null),
+            new Chip("rap", "Рэп", "rap", true, null),
+            new Chip("rurap", "Русский рэп", "rap", true, "RU"),
+            new Chip("hits", "Хиты", "hits", false, null),
+            new Chip("lofi", "Lo-fi", "lofi", false, null),
+            new Chip("electro", "Электроника", "electronic", false, null),
+            new Chip("rock", "Рок", "rock", true, null),
+            new Chip("fi", "Финляндия", null, false, "FI"),
+            new Chip("ru", "Россия", null, false, "RU"));
+    private final TextEdit radioQuery = new TextEdit(128);
+    private boolean radioFocused, radioInit, radioLoading, radioMore;
+    private String chip = "top", radioError;
+    private final List<RadioStation> stations = new ArrayList<>();
+    private int radioOffset, radioAutoPages;
+    private long radioToken, radioLoadedAt;
+    private final Anim radioScroll = new Anim(0f, 14f);
+    private float radioMax;
+    private final Map<String, AdRules.Ads> adsCache = new HashMap<>();
+    // меню станции (ПКМ или «•••»): отметки рекламы, избранное, сайт
+    private RadioStation menuStation;
+    private int menuX, menuY;
+    private boolean showStationMenu;
+    private final Anim stationMenuShown = new Anim(0f, 16f);
+
+    void blur() { focused = false; idFocused = false; radioFocused = false; }
 
     // ===================================================================================================== ввод
     boolean keyPressed(KeyEvent e) {
+        if (radioFocused) {
+            boolean mod = (e.modifiers() & (Keys.MOD_CONTROL | Keys.MOD_SUPER)) != 0;
+            if (mod && e.key() == Keys.A) { radioQuery.clear(); return true; }
+            switch (e.key()) {
+                case Keys.ENTER, Keys.KP_ENTER -> { radioFocused = false; if ("fav".equals(chip)) radioScroll.snap(0); else loadRadio(true); }
+                case Keys.ESCAPE -> radioFocused = false;
+                default -> Widgets.editKey(radioQuery, e);
+            }
+            return true;
+        }
         if (idFocused) {
             switch (e.key()) {
                 case Keys.ENTER, Keys.KP_ENTER -> { idFocused = false; applyClientId(); player.spotify().login(); }
@@ -104,6 +153,7 @@ final class MusicPage {
     }
 
     boolean charTyped(CharacterEvent e) {
+        if (radioFocused) { radioQuery.insert(e.codepointAsString()); return true; }
         if (idFocused) { clientId.insert(e.codepointAsString().trim()); applyClientId(); return true; }
         if (!focused) return false;
         url.insert(e.codepointAsString());
@@ -116,6 +166,7 @@ final class MusicPage {
         if (milk.oculusvisuals.music.api.LinkParser.parse(u, settings.customHost) == null) player.search(u);
         else player.load(u);
         focused = false;
+        tab = Tab.QUEUE;
         queueScroll.snap(0);
         MenuState.page = MenuState.Page.MUSIC;
     }
@@ -133,7 +184,7 @@ final class MusicPage {
         int base = c != null && c.texture != null ? c.color : t.accent;
         int target = t.glass() ? base : grey(base);
         tint = mixColor(tint, target | 0xFF000000, 1 - (float) Math.exp(-dt * 2.5f));
-        boolean live = settings.visualizer && player.mode() == PlaybackType.STREAM && player.engine().spectrum().live();
+        boolean live = settings.visualizer && player.engineMode() && player.engine().spectrum().live();
         if (live) player.engine().spectrum().bands(bands);
         else for (int i = 0; i < bands.length; i++) bands[i] = player.isPlaying() ? 0.25f + 0.2f * (float) Math.abs(Math.sin(time * 2.1 + i * 0.7)) : 0.04f;
         for (int i = 0; i < bands.length; i++) {
@@ -152,7 +203,7 @@ final class MusicPage {
         int icons = 4 * (h + 8);
         int fw = w - icons - 4;
         ui.field(g, t, url, focused, x, y, fw - h - 4, h, "Вставь ссылку или впиши название трека", Icon.LINK,
-                () -> { focused = true; MenuState.page = MenuState.Page.MUSIC; }, null);
+                () -> { focused = true; radioFocused = false; MenuState.page = MenuState.Page.MUSIC; }, null);
         // кнопка «загрузить» (во время загрузки — бегущие точки)
         int ax = x + fw - h, ay = y, as = h;
         boolean busy = player.status() == MusicPlayer.Status.LOADING_TRACK || player.status() == MusicPlayer.Status.LOADING_PLAYLIST || player.status() == MusicPlayer.Status.SEARCHING;
@@ -225,6 +276,8 @@ final class MusicPage {
         queuePanel(g, t, a);
         moreShown.to(showMore ? 1 : 0);
         if (moreShown.get() > 0.01f) moreMenu(g, t, moreShown.get());
+        stationMenuShown.to(showStationMenu ? 1 : 0);
+        if (stationMenuShown.get() > 0.01f && menuStation != null) stationMenu(g, t, stationMenuShown.get());
         spotifyShown.to(showSpotify ? 1 : 0);
         if (spotifyShown.get() > 0.01f) spotifyPanel(g, t, spotifyShown.get());
         Render2D.unscissor(g);
@@ -253,7 +306,7 @@ final class MusicPage {
             float fadeIn = Math.min(1, (System.currentTimeMillis() - cur.readyAt) / 350f);
             cover(g, cur.texture, cx, cy, cs, Math.min(mix, fadeIn) * a, 0.97f + 0.03f * mix);
         } else {
-            Icons.draw(g, Icon.NOTE, cx + cs / 2f, cy + cs / 2f, Math.min(64, cs * 0.3f), ColorUtil.withAlpha(t.text, 110));
+            Icons.draw(g, player.mode() == PlaybackType.RADIO ? Icon.RADIO : Icon.NOTE, cx + cs / 2f, cy + cs / 2f, Math.min(64, cs * 0.3f), ColorUtil.withAlpha(t.text, 110));
         }
         Render2D.roundedOutline(g, cx, cy, cs, cs, 22, ColorUtil.withAlpha(0xFFFFFFFF, 34));
         if (track != null) {
@@ -267,6 +320,11 @@ final class MusicPage {
             ui.pop(g);
             screen.hits.add(new OculusMenuScreen.Hit(hx, hy, hs, hs, b -> player.toggleFavorite(track), null, null, null));
             platformBadge(g, t, track.source(), cx + 12, cy + 12);
+            RadioStation rs = player.radioStation();
+            if (rs != null) {
+                AdRules.Ads ads = ads(rs);
+                if (ads != AdRules.Ads.UNKNOWN) adBadge(g, t, ads, cx + 12, cy + 38, 255, false);
+            }
         }
         // визуализатор
         int vb = bands.length, vw = cs + 40, gap = 3, bw = Math.max(2, (vw - (vb - 1) * gap) / vb), vh = 34;
@@ -297,6 +355,17 @@ final class MusicPage {
 
     private String[] statusText() {
         MusicError e = player.error();
+        RadioStation rs = player.radioStation();
+        if (rs != null) {
+            String fmt = player.radioFormat();
+            return switch (player.status()) {
+                case BUFFERING -> new String[]{"Подключение…", rs.name()};
+                case PLAYING -> new String[]{"Играет", fmt == null ? rs.name() : rs.name() + " · " + fmt};
+                case PAUSED -> new String[]{"Пауза", rs.name()};
+                case ERROR -> new String[]{e == null ? "Станция недоступна" : e.title, e == null ? null : e.hint};
+                default -> new String[]{"Готово — нажми «Играть»", rs.name()};
+            };
+        }
         return switch (player.status()) {
             case SEARCHING -> new String[]{"Поиск…", null};
             case LOADING_TRACK -> new String[]{"Загрузка композиции…", null};
@@ -340,7 +409,7 @@ final class MusicPage {
 
     /** «Удар» музыки 0..1 по низким частотам. */
     private float beat() {
-        if (!settings.visualizer || player.mode() != PlaybackType.STREAM || player.engine() == null) return 0;
+        if (!settings.visualizer || !player.engineMode() || player.engine() == null) return 0;
         float s = 0;
         for (int i = 0; i < 4; i++) s += bandsSmooth[i];
         return Math.min(1, s / 3f);
@@ -358,6 +427,10 @@ final class MusicPage {
         int x = X0 + W - LIST_W, y = Y0 + 4, w = LIST_W, h = H - 8;
         Render2D.roundedRect(g, x, y, w, h, 20, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(14 * a)));
         Render2D.roundedOutline(g, x, y, w, h, 20, ColorUtil.withAlpha(t.border, Math.round(255 * a)));
+        tabs(g, t, x + 16, y + 12, w - 32, 28, a);
+        if (tab == Tab.RADIO) { radioPanel(g, t, a, x, y + 50, w, y + h); return; }
+        y += 40;    // дальше — плейлист под вкладками
+        h -= 40;
         List<MusicTrack> q = player.queue();
         if (q.size() != lastQueueSize) { if (lastQueueSize == 0 || q.size() < lastQueueSize) queueLoadedAt = System.currentTimeMillis(); lastQueueSize = q.size(); }
 
@@ -479,9 +552,9 @@ final class MusicPage {
     /** Меню «•••» плейлиста. */
     private void moreMenu(GuiGraphicsExtractor g, Theme t, float s) {
         int w = 200, ih = 28;
-        String[] items = {"Spotify (браузер)", "Избранное", "Мои треки", "Настройки музыки", "Очистить очередь"};
-        Icon[] icons = {Icon.NOTE, Icon.HEART, Icon.FOLDER, Icon.GEAR, Icon.TRASH};
-        int h = items.length * ih + 12, x = X0 + W - 16 - w, y = Y0 + 4 + 16 + 38 + 26 + Math.round((1 - s) * 8);
+        String[] items = {"Spotify (браузер)", "Радио", "Избранное", "Мои треки", "Настройки музыки", "Очистить очередь"};
+        Icon[] icons = {Icon.NOTE, Icon.RADIO, Icon.HEART, Icon.FOLDER, Icon.GEAR, Icon.TRASH};
+        int h = items.length * ih + 12, x = X0 + W - 16 - w, y = Y0 + 4 + 40 + 16 + 38 + 26 + Math.round((1 - s) * 8);
         int a = Math.round(255 * s);
         screen.hits.add(new OculusMenuScreen.Hit(X0, Y0, W, H, b -> showMore = false, null, d -> {}, null));
         popupBg(g, t, x, y, w, h, s);
@@ -497,11 +570,329 @@ final class MusicPage {
                 showMore = false;
                 switch (k) {
                     case 0 -> openSpotify();
-                    case 1 -> { player.loadFavorites(); queueScroll.snap(0); }
-                    case 2 -> { player.loadLocal(); queueScroll.snap(0); }
-                    case 3 -> showSettings = true;
+                    case 1 -> tab = Tab.RADIO;
+                    case 2 -> { player.loadFavorites(); queueScroll.snap(0); }
+                    case 3 -> { player.loadLocal(); queueScroll.snap(0); }
+                    case 4 -> showSettings = true;
                     default -> player.clear();
                 }
+            }, null, null, null));
+        }
+    }
+
+    // ===================================================================================================== радио
+    /** Переключатель «Плейлист | Радио»: стеклянная плашка выбранной вкладки едет на пружине. */
+    private void tabs(GuiGraphicsExtractor g, Theme t, int x, int y, int w, int h, float a) {
+        tabMix.to(tab == Tab.RADIO ? 1 : 0);
+        float m = tabMix.get();
+        Gfx.rect(g, x, y, w, h, h / 2f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(12 * a)));
+        int sw = w / 2;
+        Gfx.pushAlpha(a);
+        ui.glass(g, t, x + 2 + (sw - 2) * m, y + 2, sw - 2, h - 4, (h - 4) / 2f, 0, 0, 1);
+        Gfx.popAlpha();
+        String[] labels = {"Плейлист", "Радио"};
+        Icon[] icons = {Icon.NOTE, Icon.RADIO};
+        for (int i = 0; i < 2; i++) {
+            float sel = i == 0 ? 1 - m : m;
+            float hv = ui.hover("mtab" + i, x + i * sw, y, sw, h);
+            int col = ColorUtil.withAlpha(mixColor(mixColor(t.textMuted, t.text, hv * 0.6f), t.text, sel), Math.round(255 * a));
+            float lw = Render2D.width(labels[i]) * screen.SMALL + 18, lx = x + i * sw + (sw - lw) / 2f;
+            Icons.draw(g, icons[i], lx + 6, y + h / 2f, 13, col);
+            Render2D.textCrisp(g, labels[i], lx + 18, y + h / 2f - 4.5f * screen.SMALL, screen.SMALL, col, false);
+            final Tab to = i == 0 ? Tab.QUEUE : Tab.RADIO;
+            screen.hits.add(new OculusMenuScreen.Hit(x + i * sw, y, sw, h, b -> { tab = to; showMore = false; showStationMenu = false; }, null, null, null));
+        }
+    }
+
+    private Chip chip(String id) {
+        for (Chip c : CHIPS) if (c.id().equals(id)) return c;
+        return CHIPS.get(1);
+    }
+
+    /** Запрос каталога (reset — первая страница по текущему поиску и чипу; иначе — следующая). */
+    private void loadRadio(boolean reset) {
+        if (reset) { radioScroll.snap(0); radioAutoPages = 0; }
+        if ("fav".equals(chip)) { radioLoading = false; radioMore = false; radioError = null; radioToken++; return; }
+        if (!reset && (radioLoading || !radioMore)) return;
+        long token = reset ? ++radioToken : radioToken;
+        int offset = reset ? 0 : radioOffset;
+        if (reset) { stations.clear(); radioOffset = 0; radioMore = false; radioLoadedAt = System.currentTimeMillis(); }
+        radioLoading = true;
+        radioError = null;
+        Chip c = chip(chip);
+        RadioBrowser.Query q = new RadioBrowser.Query(radioQuery.text(), c.tag(), c.exact(), c.cc(), RadioBrowser.Order.POPULAR);
+        RadioBrowser.get().search(q, offset).whenComplete((list, err) -> Minecraft.getInstance().execute(() -> {
+            if (token != radioToken) return;
+            radioLoading = false;
+            if (err != null) {
+                radioError = MusicError.of(err) == MusicError.OFFLINE ? "Нет подключения к интернету" : "Каталог Radio Browser не отвечает — попробуй позже";
+                return;
+            }
+            // между страницами тоже бывают дубли
+            for (RadioStation s : list) {
+                boolean dup = false;
+                for (RadioStation o : stations) if (o.uuid().equals(s.uuid()) || o.name().equalsIgnoreCase(s.name()) && java.util.Objects.equals(o.countryCode(), s.countryCode())) { dup = true; break; }
+                if (!dup) stations.add(s);
+            }
+            radioOffset = offset + RadioBrowser.PAGE;
+            radioMore = !list.isEmpty();
+            // «только без рекламы» оставляет мало строк — подгрузим ещё пару страниц
+            if (settings.radioNoAdsOnly && radioMore && visibleStations().size() < 12 && radioAutoPages++ < 4) loadRadio(false);
+        }));
+    }
+
+    /** Строки каталога: выдача или избранные (с поиском по названию), с фильтром «без рекламы». */
+    private List<RadioStation> visibleStations() {
+        List<RadioStation> src;
+        if ("fav".equals(chip)) {
+            String q = radioQuery.text().trim().toLowerCase(java.util.Locale.ROOT);
+            src = new ArrayList<>();
+            for (RadioStation s : settings.favoriteStations) if (q.isEmpty() || s.name().toLowerCase(java.util.Locale.ROOT).contains(q)) src.add(s);
+        } else src = stations;
+        if (!settings.radioNoAdsOnly) return src;
+        List<RadioStation> out = new ArrayList<>();
+        for (RadioStation s : src) if (ads(s) == AdRules.Ads.NONE) out.add(s);
+        return out;
+    }
+
+    /** Метка рекламы с кэшем (правила — регулярные выражения, а строк в кадре много). */
+    private AdRules.Ads ads(RadioStation s) {
+        return adsCache.computeIfAbsent(s.uuid(), k -> player.ads(s));
+    }
+
+    /** Каталог радио на месте плейлиста: поиск, чипы жанров и стран, «без рекламы», список станций. */
+    private void radioPanel(GuiGraphicsExtractor g, Theme t, float a, int x, int y, int w, int bottom) {
+        if (!radioInit) { radioInit = true; loadRadio(true); }
+        int lx = x + 16, tw = w - 32;
+        ui.field(g, t, radioQuery, radioFocused, lx, y, tw, 28, "Поиск станции по названию — Enter", Icon.SEARCH,
+                () -> { radioFocused = true; focused = false; }, () -> loadRadio(true));
+        int cy = chips(g, t, lx, y + 36, tw, a);
+        int top = cy + 8, bot = bottom - 8, rowH = 50, gap = 2;
+        ui.divider(g, t, lx, top - 5, tw);
+        List<RadioStation> list = visibleStations();
+        int rows = list.size() + (radioMore && !"fav".equals(chip) ? 1 : 0);
+        radioMax = Math.max(0, rows * (rowH + gap) - (bot - top));
+        float sc = Math.min(radioScroll.get(), radioMax);
+        if (radioMore && !radioLoading && sc > radioMax - 300) loadRadio(false);
+        Render2D.scissor(g, x, top, w, bot - top);
+        Gfx.pushClip(g, x, top, w, bot - top, 14, Math.min(16, sc), Math.min(20, radioMax - sc));
+        int first = Math.max(0, (int) (sc / (rowH + gap)) - 1);
+        int last = Math.min(rows - 1, (int) ((sc + bot - top) / (rowH + gap)) + 1);
+        long now = System.currentTimeMillis();
+        for (int i = first; i <= last; i++) {
+            int ry = top + i * (rowH + gap) - Math.round(sc);
+            if (i >= list.size()) {
+                String l = radioLoading ? "Загрузка…" : "";
+                Render2D.textCrisp(g, l, x + w / 2f - Render2D.width(l) * screen.SMALL / 2, ry + 20, screen.SMALL, t.textMuted, false);
+                continue;
+            }
+            float ap = Anim.easeOut(Math.min(1, Math.max(0, (now - radioLoadedAt - Math.min(i, 14) * 30) / 300f)));
+            stationRow(g, t, list.get(i), i, list, x + 8 + Math.round((1 - ap) * 16), ry, w - 16, rowH, a * ap, top, bot);
+        }
+        Gfx.popClip();
+        Render2D.unscissor(g);
+        if (list.isEmpty()) {
+            String l1, l2;
+            if (radioLoading) { l1 = "Загрузка каталога…"; l2 = "Radio Browser — открытый каталог радиостанций"; }
+            else if (radioError != null) { l1 = radioError; l2 = "Нажми на чип, чтобы повторить"; }
+            else if ("fav".equals(chip) && settings.favoriteStations.isEmpty()) { l1 = "Избранных станций пока нет"; l2 = "Жми сердечко у станции"; }
+            else if (settings.radioNoAdsOnly) { l1 = "Станций без рекламы тут не нашлось"; l2 = "Сними фильтр или отметь станцию сам (ПКМ)"; }
+            else { l1 = "Ничего не нашлось"; l2 = "Попробуй другое название или жанр"; }
+            Render2D.textCrisp(g, Render2D.trim(l1, (int) ((w - 32) / screen.SMALL)), x + w / 2f - Math.min(w - 32, Render2D.width(l1) * screen.SMALL) / 2, top + 40, screen.SMALL,
+                    radioError != null ? t.danger : t.textMuted, false);
+            Render2D.textCrisp(g, Render2D.trim(l2, (int) ((w - 32) / screen.SMALL)), x + w / 2f - Math.min(w - 32, Render2D.width(l2) * screen.SMALL) / 2, top + 58, screen.SMALL,
+                    ColorUtil.withAlpha(t.textMuted, 150), false);
+        }
+        screen.hits.add(new OculusMenuScreen.Hit(x, top, w, bot - top, null, null,
+                d -> radioScroll.to(Math.max(0, Math.min(radioMax, radioScroll.target() - d.floatValue() * 52))), null));
+        ui.scrollbar(g, t, "radio", x + w - 7, top + 4, bot - top - 8, sc, radioMax, v -> radioScroll.snap((float) v));
+    }
+
+    /** Чипы с переносом строк; возвращает y под ними. */
+    private int chips(GuiGraphicsExtractor g, Theme t, int x, int y, int w, float a) {
+        int cx = x, cy = y, ch = 22, gap = 6;
+        for (int i = 0; i <= CHIPS.size(); i++) {
+            boolean adsChip = i == CHIPS.size();
+            Chip c = adsChip ? null : CHIPS.get(i);
+            String label = adsChip ? "Без рекламы" : c.label();
+            Icon icon = adsChip ? (settings.radioNoAdsOnly ? Icon.CHECK : null) : "fav".equals(c.id()) ? Icon.HEART_FILL : null;
+            int cw = Math.round(Render2D.width(label) * screen.SMALL + 20 + (icon != null ? 15 : 0));
+            if (cx + cw > x + w && cx > x) { cx = x; cy += ch + gap; }
+            boolean on = adsChip ? settings.radioNoAdsOnly : chip.equals(c.id());
+            String id = adsChip ? "rchip-ads" : "rchip-" + c.id();
+            float hv = ui.hover(id, cx, cy, cw, ch), pr = ui.press(id, cx, cy, cw, ch);
+            ui.pushPress(g, cx, cy, cw, ch, pr);
+            Gfx.pushAlpha(a);
+            int fg;
+            if (on && adsChip) {
+                Gfx.rect(g, cx, cy, cw, ch, ch / 2f, ColorUtil.withAlpha(0xFF30B868, Math.round(200 + 40 * hv)));
+                Gfx.outline(g, cx, cy, cw, ch, ch / 2f, 1f, 0x50FFFFFF);
+                fg = 0xFFFFFFFF;
+            } else if (on) {
+                ui.primary(g, t, cx, cy, cw, ch, ch / 2f, hv, pr);
+                fg = t.onAccent();
+            } else {
+                ui.glass(g, t, cx, cy, cw, ch, ch / 2f, hv, pr, 0);
+                fg = t.text;
+            }
+            float tx = cx + 10;
+            if (icon != null) {
+                Icons.draw(g, icon, tx + 5, cy + ch / 2f, 11, adsChip || on ? fg : heartColor(t));
+                tx += 15;
+            }
+            Render2D.textCrisp(g, label, tx, cy + ch / 2f - 4.5f * screen.SMALL, screen.SMALL, fg, false);
+            Gfx.popAlpha();
+            ui.pop(g);
+            screen.hits.add(new OculusMenuScreen.Hit(cx, cy, cw, ch, b -> {
+                showStationMenu = false;
+                if (adsChip) {
+                    settings.radioNoAdsOnly = !settings.radioNoAdsOnly;
+                    settings.save();
+                    radioScroll.snap(0);
+                    if (settings.radioNoAdsOnly && radioMore && visibleStations().size() < 12) { radioAutoPages = 0; loadRadio(false); }
+                } else {
+                    chip = c.id();
+                    loadRadio(true);
+                }
+            }, null, null, null));
+            cx += cw + gap;
+        }
+        return cy + ch;
+    }
+
+    /** Строка станции: логотип, название, жанры / страна, формат, метка рекламы, сердечко; ПКМ / «•••» — меню. */
+    private void stationRow(GuiGraphicsExtractor g, Theme t, RadioStation s, int i, List<RadioStation> list, int x, int y, int w, int h,
+                            float a, int top, int bottom) {
+        RadioStation playing = player.radioStation();
+        boolean cur = playing != null && playing.uuid().equals(s.uuid());
+        boolean visible = y + h > top && y < bottom;
+        boolean inside = screen.mouseY >= top && screen.mouseY < bottom;
+        float hv = visible && inside ? hover("st" + s.uuid(), x, y, w, h) : 0;
+        if (cur) Render2D.roundedRect(g, x, y, w, h, 12, ColorUtil.withAlpha(acc(t), Math.round(60 * a)));
+        else if (hv > 0.01f) Render2D.roundedRect(g, x, y, w, h, 12, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(16 * hv * a)));
+        boolean ok = s.supported();
+        int alpha = Math.round(255 * a * (ok ? 1 : 0.45f));
+        int midY = y + h / 2;
+        // логотип
+        int ls = h - 12, lx = x + 8, ly = y + 6;
+        int base = 0xFF000000 | (s.name().hashCode() & 0x7F7F7F) | 0x303030;
+        Render2D.roundedRect(g, lx, ly, ls, ls, 9, ColorUtil.withAlpha(mixColor(darken(tint, 0.3f), base, 0.35f), alpha));
+        CoverCache.Cover c = visible && s.favicon() != null && !s.favicon().isBlank() ? CoverCache.get(s.favicon()) : null;
+        if (c != null && c.texture != null) cover(g, c.texture, lx, ly, ls, a * (ok ? 1 : 0.45f), 1f);
+        else Icons.draw(g, Icon.RADIO, lx + ls / 2f, ly + ls / 2f, 16, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(alpha * 0.8f)));
+        if (cur && player.isPlaying()) {
+            Render2D.roundedRect(g, lx, ly, ls, ls, 9, ColorUtil.withAlpha(0xFF000000, Math.round(110 * a)));
+            miniEq(g, lx + ls / 2 - 5, ly + ls / 2 - 6, 0xFFFFFFFF, alpha);
+        } else if (cur && player.status() == MusicPlayer.Status.BUFFERING) {
+            Render2D.roundedRect(g, lx, ly, ls, ls, 9, ColorUtil.withAlpha(0xFF000000, Math.round(110 * a)));
+            for (int k = 0; k < 3; k++) {
+                double an = time * 6 + k * 2.1;
+                Gfx.circle(g, lx + ls / 2f + (float) Math.cos(an) * 5, ly + ls / 2f + (float) Math.sin(an) * 5, 1.6f, ColorUtil.withAlpha(0xFFFFFFFF, alpha));
+            }
+        }
+        // справа: сердечко, «•••» при наведении, метка рекламы, формат
+        int hs = 22, hx = x + w - 30;
+        boolean fav = player.isFavoriteStation(s);
+        float hh = visible ? hover("sth" + s.uuid(), hx, midY - hs / 2, hs, hs) : 0;
+        heartIcon(g, hx + hs / 2f, midY, 11, fav, fav ? heartColor(t) : ColorUtil.withAlpha(t.text, Math.round((60 + 150 * Math.max(hh, hv * 0.6f)) * a)));
+        int right = hx - 6;
+        int mx = right - 24;
+        boolean more = hv > 0.3f && visible;
+        if (more) {
+            float mh = hover("stm" + s.uuid(), mx, midY - 11, 22, 22);
+            if (mh > 0.01f) Gfx.circle(g, mx + 11, midY, 11, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(30 * mh)));
+            Icons.draw(g, Icon.MORE, mx + 11, midY, 12, ColorUtil.withAlpha(t.text, Math.round(200 * a)));
+            right = mx - 4;
+        }
+        AdRules.Ads ads = ads(s);
+        int badgeW = ads == AdRules.Ads.UNKNOWN ? 0 : badgeWidth(ads);
+        if (badgeW > 0) adBadge(g, t, ads, right - badgeW, y + 7, Math.round(255 * a), player.userAds(s) != AdRules.Ads.UNKNOWN);
+        String fmt = s.formatLabel();
+        float fw = fmt.isEmpty() ? 0 : Render2D.width(fmt) * screen.SMALL;
+        if (!fmt.isEmpty() && ok) Render2D.textCrisp(g, fmt, right - fw, y + 29, screen.SMALL, ColorUtil.withAlpha(t.textMuted, Math.round(alpha * 0.85f)), false);
+        // название и подпись
+        int tx = lx + ls + 10;
+        int nameRoom = right - badgeW - 8 - tx, subRoom = (int) (right - (ok ? fw + 8 : 0) - tx);
+        Render2D.textCrisp(g, Render2D.trim(s.name().isBlank() ? "Без названия" : s.name(), (int) (nameRoom / screen.TXT)), tx, y + 10, screen.TXT,
+                ColorUtil.withAlpha(cur ? lighten(acc(t), 0.45f) : t.text, alpha), false);
+        String sub = ok ? s.subtitle(3) : "Формат не поддерживается · " + s.unsupportedReason();
+        if (sub.isEmpty()) sub = s.country() == null || s.country().isBlank() ? "Радио" : s.country();
+        Render2D.textCrisp(g, Render2D.trim(sub, (int) (subRoom / screen.SMALL)), tx, y + 29, screen.SMALL,
+                ColorUtil.withAlpha(ok ? t.textMuted : t.danger, alpha), false);
+        if (!visible) return;
+        int cy0 = Math.max(y, top), ch = Math.min(y + h, bottom) - cy0;
+        if (ch <= 0) return;
+        screen.hits.add(new OculusMenuScreen.Hit(x, cy0, w - 34, ch, b -> {
+            if (b == Keys.MOUSE_RIGHT) { openStationMenu(s); return; }
+            showStationMenu = false;
+            if (cur && player.status() != MusicPlayer.Status.ERROR) player.togglePlay();
+            else player.playStation(s, list);
+        }, null, null, null));
+        if (more) screen.hits.add(new OculusMenuScreen.Hit(mx, cy0, 22, ch, b -> openStationMenu(s), null, null, null));
+        screen.hits.add(new OculusMenuScreen.Hit(hx - 4, cy0, hs + 8, ch, b -> player.toggleFavoriteStation(s), null, null, null));
+    }
+
+    private int badgeWidth(AdRules.Ads ads) { return Math.round(Render2D.width(ads.label) * screen.SMALL * 0.9f + 16); }
+
+    /** Плашка рекламы: зелёная «Нет рекламы», жёлтая «Бывает реклама»; своя отметка — с точкой. */
+    private void adBadge(GuiGraphicsExtractor g, Theme t, AdRules.Ads ads, int x, int y, int alpha, boolean user) {
+        int col = ads == AdRules.Ads.NONE ? 0xFF34C759 : 0xFFFFC52E;
+        int bw = badgeWidth(ads), bh = 15;
+        float sc = screen.SMALL * 0.9f;
+        Render2D.roundedRect(g, x, y, bw, bh, 7, ColorUtil.withAlpha(col, Math.round(alpha * 0.22f)));
+        Gfx.outline(g, x, y, bw, bh, 7, 1f, ColorUtil.withAlpha(col, Math.round(alpha * 0.6f)));
+        int fg = t.glass() ? lighten(col, 0.25f) : darken(col, 0.45f);
+        Render2D.textCrisp(g, ads.label, x + 8, y + bh / 2f - 4.5f * sc, sc, ColorUtil.withAlpha(fg, alpha), false);
+        if (user) Gfx.circle(g, x + bw - 3, y + 3, 2f, ColorUtil.withAlpha(fg, alpha));
+    }
+
+    private void openStationMenu(RadioStation s) {
+        menuStation = s;
+        menuX = (int) screen.mouseX;
+        menuY = (int) screen.mouseY;
+        showStationMenu = true;
+        showMore = false;
+    }
+
+    /** Меню станции: своя отметка рекламы (важнее встроенных правил), избранное, сайт. */
+    private void stationMenu(GuiGraphicsExtractor g, Theme t, float s) {
+        RadioStation st = menuStation;
+        AdRules.Ads mine = player.userAds(st);
+        boolean site = st.homepage() != null && st.homepage().startsWith("http");
+        List<String> items = new ArrayList<>(List.of("Отметить: нет рекламы", "Отметить: бывает реклама", "Сбросить отметку",
+                player.isFavoriteStation(st) ? "Убрать из избранного" : "В избранные станции"));
+        List<Icon> icons = new ArrayList<>(List.of(mine == AdRules.Ads.NONE ? Icon.CHECK : Icon.SQUARE, mine == AdRules.Ads.SOME ? Icon.CHECK : Icon.SQUARE,
+                Icon.RESET, player.isFavoriteStation(st) ? Icon.HEART_FILL : Icon.HEART));
+        if (site) { items.add("Сайт станции"); icons.add(Icon.LINK); }
+        int w = 230, ih = 28, head = 24, h = head + items.size() * ih + 10;
+        int x = Math.min(menuX, X0 + W - w - 8), y = Math.min(menuY + Math.round((1 - s) * 6), Y0 + H - h - 8);
+        int a = Math.round(255 * s);
+        screen.hits.add(new OculusMenuScreen.Hit(0, 0, OculusMenuScreen.DESIGN_W, OculusMenuScreen.DESIGN_H, b -> showStationMenu = false, null, d -> {}, null));
+        popupBg(g, t, x, y, w, h, s);
+        screen.hits.add(new OculusMenuScreen.Hit(x, y, w, h, b -> {}, null, d -> {}, null));
+        Render2D.textCrisp(g, Render2D.trim(st.name(), (int) ((w - 24) / screen.SMALL)), x + 12, y + 9, screen.SMALL, ColorUtil.withAlpha(t.textMuted, a), false);
+        for (int i = 0; i < items.size(); i++) {
+            int iy = y + head + i * ih;
+            boolean disabled = i == 2 && mine == AdRules.Ads.UNKNOWN;
+            float hv = disabled ? 0 : hover("smi" + i, x + 6, iy, w - 12, ih);
+            if (hv > 0.01f) Render2D.roundedRect(g, x + 6, iy, w - 12, ih, 9, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(22 * hv * s)));
+            int ic = ColorUtil.withAlpha(t.text, disabled ? a / 3 : a);
+            if (i == 0 && mine == AdRules.Ads.NONE) ic = ColorUtil.withAlpha(0xFF34C759, a);
+            if (i == 1 && mine == AdRules.Ads.SOME) ic = ColorUtil.withAlpha(0xFFFFC52E, a);
+            Icons.draw(g, icons.get(i), x + 22, iy + ih / 2f, i < 2 && icons.get(i) == Icon.SQUARE ? 11 : 13, ic);
+            Render2D.textCrisp(g, items.get(i), x + 38, iy + ih / 2f - 4.5f * screen.SMALL, screen.SMALL, ColorUtil.withAlpha(t.text, disabled ? a / 3 : a), false);
+            if (disabled) continue;
+            final int k = i;
+            screen.hits.add(new OculusMenuScreen.Hit(x + 6, iy, w - 12, ih, b -> {
+                showStationMenu = false;
+                switch (k) {
+                    case 0 -> player.markAds(st, mine == AdRules.Ads.NONE ? AdRules.Ads.UNKNOWN : AdRules.Ads.NONE);
+                    case 1 -> player.markAds(st, mine == AdRules.Ads.SOME ? AdRules.Ads.UNKNOWN : AdRules.Ads.SOME);
+                    case 2 -> player.markAds(st, AdRules.Ads.UNKNOWN);
+                    case 3 -> player.toggleFavoriteStation(st);
+                    default -> milk.oculusvisuals.music.OpenLink.open(st.homepage());
+                }
+                adsCache.clear();
             }, null, null, null));
         }
     }
@@ -725,11 +1116,14 @@ final class MusicPage {
         Render2D.roundedRect(g, tx, ty, th, th, 10, mixColor(acc(t), tint, 0.5f));
         CoverCache.Cover c = CoverCache.get(coverUrl);
         if (track != null && c != null && c.texture != null) cover(g, c.texture, tx, ty, th, 1f, 1f);
-        else Icons.draw(g, Icon.NOTE, tx + th / 2f, ty + th / 2f, 18, 0xFFFFFFFF);
+        else Icons.draw(g, player.mode() == PlaybackType.RADIO ? Icon.RADIO : Icon.NOTE, tx + th / 2f, ty + th / 2f, 18, 0xFFFFFFFF);
         Gfx.outline(g, tx, ty, th, th, 10, 1f, 0x26FFFFFF);
         int nameW = 210, nx = tx + th + 12;
         String title = track == null ? "Ничего не играет" : track.title();
         String artist = track == null ? "Музыка в игре — раздел «Музыка»" : (track.artist() == null || track.artist().isBlank() ? track.source().title : track.artist());
+        boolean radio = player.mode() == PlaybackType.RADIO;
+        // радио: под названием трека — исполнитель и станция
+        if (radio && track != null && track.album() != null && !track.album().equals(artist)) artist = artist + " · " + track.album();
         Render2D.textCrisp(g, Render2D.trim(title, (int) (nameW / screen.TXT)), nx, midY - 13, screen.TXT, t.text, false);
         Render2D.textCrisp(g, Render2D.trim(artist, (int) (nameW / screen.SMALL)), nx, midY + 4, screen.SMALL, t.textMuted, false);
         if (track != null) {
@@ -744,7 +1138,7 @@ final class MusicPage {
 
         // центр: управление и перемотка
         int mid = x + w / 2, cy = midY - 9;
-        ui.iconButton(g, t, "bshuffle", Icon.SHUFFLE, mid - 106, cy - 13, 28, 26, false, player.shuffle(), player::toggleShuffle);
+        if (!radio) ui.iconButton(g, t, "bshuffle", Icon.SHUFFLE, mid - 106, cy - 13, 28, 26, false, player.shuffle(), player::toggleShuffle);
         ui.iconButton(g, t, "prev", Icon.PREV, mid - 64, cy - 14, 30, 28, false, false, player::previous);
         // большая кнопка «играть»: белый глянцевый круг, при наведении чуть больше, при нажатии — меньше
         float hp = ui.hover("play", mid - 18, cy - 18, 36, 36), pp = ui.press("play", mid - 18, cy - 18, 36, 36);
@@ -757,9 +1151,35 @@ final class MusicPage {
         screen.hits.add(new OculusMenuScreen.Hit(mid - 18, cy - 18, 36, 36, b -> player.togglePlay(), null, null, null));
         ui.iconButton(g, t, "next", Icon.NEXT, mid + 34, cy - 14, 30, 28, false, false, player::next);
         MusicPlayer.Repeat rep = player.repeat();
-        ui.iconButton(g, t, "brepeat", rep == MusicPlayer.Repeat.ONE ? Icon.REPEAT_ONE : Icon.REPEAT, mid + 78, cy - 13, 28, 26, false, rep != MusicPlayer.Repeat.OFF, player::cycleRepeat);
+        if (!radio) ui.iconButton(g, t, "brepeat", rep == MusicPlayer.Repeat.ONE ? Icon.REPEAT_ONE : Icon.REPEAT, mid + 78, cy - 13, 28, 26, false, rep != MusicPlayer.Repeat.OFF, player::cycleRepeat);
 
         int sw = Math.min(460, w - 2 * (nameW + 140)), sx = mid - sw / 2, sy = midY + 19;
+        if (radio) liveBar(g, t, sx, sy, sw);
+        else seekBar(g, t, sx, sy, sw);
+
+        // справа: громкость и переход в раздел «Музыка»
+        drawVolume(g, t, x, w, midY);
+    }
+
+    /** Эфир радио: перемотки нет — полоса с бегущим бликом, время в эфире и «В эфире» с мигающей точкой. */
+    private void liveBar(GuiGraphicsExtractor g, Theme t, int sx, int sy, int sw) {
+        boolean on = player.isPlaying();
+        Render2D.roundedRect(g, sx, sy - 2, sw, 4, 2, ColorUtil.withAlpha(t.text, 30));
+        if (on) {
+            float ph = (float) ((time * 0.22) % 1.0);
+            int gw = 90, g0 = sx - gw + Math.round((sw + gw) * ph);
+            int a0 = Math.max(sx, g0), a1 = Math.min(sx + sw, g0 + gw);
+            if (a1 > a0) Render2D.roundedRect(g, a0, sy - 2, a1 - a0, 4, 2, ColorUtil.withAlpha(lighten(acc(t), 0.15f), 170));
+        }
+        String left = time(player.position());
+        Render2D.textCrisp(g, left, sx - 10 - Render2D.width(left) * screen.SMALL, sy - 4.5f * screen.SMALL, screen.SMALL, t.textMuted, false);
+        String right = "В эфире";
+        float pulse = on ? 0.55f + 0.45f * (float) Math.abs(Math.sin(time * 2.6)) : 0.35f;
+        Gfx.circle(g, sx + sw + 13, sy, 3f, ColorUtil.withAlpha(0xFFFF453A, Math.round(255 * pulse)));
+        Render2D.textCrisp(g, right, sx + sw + 21, sy - 4.5f * screen.SMALL, screen.SMALL, on ? t.text : t.textMuted, false);
+    }
+
+    private void seekBar(GuiGraphicsExtractor g, Theme t, int sx, int sy, int sw) {
         double dur = player.duration(), pos = player.position();
         float frac = dragSeek >= 0 ? dragSeek : dur > 0 ? (float) Math.min(1, pos / dur) : 0;
         boolean seekable = dur > 0 && (player.mode() == PlaybackType.STREAM || player.mode() == PlaybackType.CLIENT || player.mode() == PlaybackType.CONNECT);
@@ -777,8 +1197,9 @@ final class MusicPage {
         String left = time(dragSeek >= 0 ? dragSeek * dur : pos), right = dur > 0 ? time(dur) : "0:00";
         Render2D.textCrisp(g, left, sx - 10 - Render2D.width(left) * screen.SMALL, sy - 4.5f * screen.SMALL, screen.SMALL, t.textMuted, false);
         Render2D.textCrisp(g, right, sx + sw + 10, sy - 4.5f * screen.SMALL, screen.SMALL, t.textMuted, false);
+    }
 
-        // справа: громкость и переход в раздел «Музыка»
+    private void drawVolume(GuiGraphicsExtractor g, Theme t, int x, int w, int midY) {
         int gx = x + w - 20 - 26;
         boolean onMusic = MenuState.page == MenuState.Page.MUSIC;
         ui.iconButton(g, t, "grid", Icon.GRID, gx - 2, midY - 15, 30, 30, onMusic, onMusic, () -> MenuState.page = MenuState.Page.MUSIC);
@@ -817,6 +1238,7 @@ final class MusicPage {
         ry = toggle(g, t, "Фоновые анимации", x, ry, w, settings.backgroundAnimations, v -> settings.backgroundAnimations = v, a);
         ry = slider(g, t, "Интенсивность анимаций", x, ry, w, settings.animationIntensity, v -> settings.animationIntensity = v, a);
         ry = toggle(g, t, "Визуализатор частот", x, ry, w, settings.visualizer, v -> settings.visualizer = v, a);
+        ry = toggle(g, t, "Радио: обложка трека из iTunes", x, ry, w, settings.radioTrackCovers, v -> settings.radioTrackCovers = v, a);
         List<String> q = player.playback() != null && !player.playback().qualities().isEmpty() ? player.playback().qualities() : List.of();
         ry = choice(g, t, "Качество аудио", x, ry, w, q.isEmpty() ? "Авто (источник не даёт выбора)" : settings.quality, q,
                 v -> settings.quality = v, a);

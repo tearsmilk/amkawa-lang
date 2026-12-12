@@ -16,7 +16,7 @@ public final class Icons {
         HOME, SPARKLES, PARTICLES, NOTE, GRID, LAYERS, MONITOR, GEAR, SEARCH, HEART, HEART_FILL,
         PLAY, PAUSE, NEXT, PREV, SHUFFLE, REPEAT, REPEAT_ONE, VOLUME, VOLUME_LOW, VOLUME_MUTE,
         PLUS, MINUS, MORE, CLOSE, SQUARE, USER, USERS, FOLDER, PENCIL, EYE, LINK,
-        ARROW_RIGHT, ARROW_LEFT, CHEVRON_DOWN, CHEVRON_RIGHT, CHEVRON_LEFT, CHECK, RESET, SUN, DROP, TRASH, DOWNLOAD, KEY
+        ARROW_RIGHT, ARROW_LEFT, CHEVRON_DOWN, CHEVRON_RIGHT, CHEVRON_LEFT, CHECK, RESET, SUN, DROP, TRASH, DOWNLOAD, KEY, RADIO
     }
 
     /** Значок по центру (cx, cy) размером size (сторона сетки 16), толщина линии по умолчанию. */
@@ -199,6 +199,14 @@ public final class Icons {
                     box(-7f, -4.4f, 14f, 8.8f, 2f);
                     disc(-3.6f, -1.2f, 0.9f); disc(0f, -1.2f, 0.9f); disc(3.6f, -1.2f, 0.9f);
                     line(-3f, 2f, 3f, 2f);
+                }
+                case RADIO -> {
+                    // приёмник: корпус, динамик, шкала и антенна
+                    box(-7f, -2.6f, 14f, 9.4f, 2f);
+                    ring(-2.6f, 2.1f, 2.2f);
+                    line(2.4f, 0.6f, 4.8f, 0.6f);
+                    line(2.4f, 3.6f, 4.8f, 3.6f);
+                    line(-4.4f, -2.8f, 4.6f, -7.2f);
                 }
             }
         }
