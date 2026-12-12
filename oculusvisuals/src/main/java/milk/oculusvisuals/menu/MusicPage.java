@@ -69,10 +69,29 @@ final class MusicPage {
 
     MusicPage(OculusMenuScreen screen) { this.screen = screen; this.ui = screen.ui; }
 
-    void blur() { focused = false; }
+    // панель Spotify Connect (меню «•••» → «Spotify»)
+    private final Anim spotifyShown = new Anim(0f, 14f), spScroll = new Anim(0f, 14f);
+    private boolean showSpotify, idFocused;
+    private final TextEdit clientId = new TextEdit(64);
+    private List<MusicCollection> spLists;
+    private int spNext = -1, spLiked = -1;
+    private boolean spLoading;
+    private String spListError;
+    private float spMax;
+    private long spCopiedAt;
+
+    void blur() { focused = false; idFocused = false; }
 
     // ===================================================================================================== ввод
     boolean keyPressed(KeyEvent e) {
+        if (idFocused) {
+            switch (e.key()) {
+                case Keys.ENTER, Keys.KP_ENTER -> { idFocused = false; applyClientId(); player.spotify().login(); }
+                case Keys.ESCAPE -> { idFocused = false; applyClientId(); }
+                default -> { Widgets.editKey(clientId, e); applyClientId(); }
+            }
+            return true;
+        }
         if (!focused) return false;
         boolean mod = (e.modifiers() & (Keys.MOD_CONTROL | Keys.MOD_SUPER)) != 0;
         if (mod && e.key() == Keys.A) { url.clear(); return true; }
@@ -85,6 +104,7 @@ final class MusicPage {
     }
 
     boolean charTyped(CharacterEvent e) {
+        if (idFocused) { clientId.insert(e.codepointAsString().trim()); applyClientId(); return true; }
         if (!focused) return false;
         url.insert(e.codepointAsString());
         return true;
@@ -205,6 +225,8 @@ final class MusicPage {
         queuePanel(g, t, a);
         moreShown.to(showMore ? 1 : 0);
         if (moreShown.get() > 0.01f) moreMenu(g, t, moreShown.get());
+        spotifyShown.to(showSpotify ? 1 : 0);
+        if (spotifyShown.get() > 0.01f) spotifyPanel(g, t, spotifyShown.get());
         Render2D.unscissor(g);
         settingsShown.to(showSettings ? 1 : 0);
         float ss = settingsShown.get();
@@ -260,6 +282,17 @@ final class MusicPage {
         String line = st[1] == null ? st[0] : st[0] + "  ·  " + st[1];
         line = Render2D.trim(line, (int) ((lw - 20) / screen.SMALL));
         Render2D.textCrisp(g, line, X0 + lw / 2f - Render2D.width(line) * screen.SMALL / 2f, vy + 12, screen.SMALL, col, false);
+        // Spotify без устройства: одна кнопка — открыть веб-плеер в браузере
+        if (player.error() == MusicError.SPOTIFY_NO_DEVICE && player.status() == MusicPlayer.Status.ERROR) {
+            String bl = "Открыть Spotify в браузере";
+            float obw = ui.buttonWidth(bl, Icon.LINK);
+            ui.button(g, t, "spopen", bl, Icon.LINK, X0 + lw / 2f - obw / 2f, cy + cs - 42, obw, 26, Widgets.Kind.PRIMARY,
+                    () -> milk.oculusvisuals.music.OpenLink.open("https://open.spotify.com"));
+        } else if (player.error() == MusicError.SPOTIFY_LOGIN && player.status() == MusicPlayer.Status.ERROR) {
+            String bl = "Войти в Spotify";
+            float obw = ui.buttonWidth(bl, Icon.KEY);
+            ui.button(g, t, "splogin", bl, Icon.KEY, X0 + lw / 2f - obw / 2f, cy + cs - 42, obw, 26, Widgets.Kind.PRIMARY, this::openSpotify);
+        }
     }
 
     private String[] statusText() {
@@ -269,8 +302,10 @@ final class MusicPage {
             case LOADING_TRACK -> new String[]{"Загрузка композиции…", null};
             case LOADING_PLAYLIST -> new String[]{"Загрузка плейлиста…", null};
             case BUFFERING -> new String[]{"Буферизация…", null};
-            case PLAYING -> new String[]{"Играет", player.playback() != null ? player.playback().message() : null};
-            case PAUSED -> new String[]{"Пауза", null};
+            case PLAYING -> player.mode() == PlaybackType.CONNECT
+                    ? new String[]{"Играет в Spotify", deviceName()}
+                    : new String[]{"Играет", player.playback() != null ? player.playback().message() : null};
+            case PAUSED -> new String[]{"Пауза", player.mode() == PlaybackType.CONNECT ? deviceName() : null};
             case CLIENT -> new String[]{"Играет в приложении Spotify", milk.oculusvisuals.music.SpotifyClient.fullControl() ? null : "управление — в самом приложении"};
             case EXTERNAL -> new String[]{"Открыто во внешнем плеере", player.playback() != null && player.playback().message() != null ? player.playback().message() : null};
             case ERROR -> player.emptyLocal()
@@ -282,6 +317,11 @@ final class MusicPage {
                     : new String[]{e == null ? "Ошибка" : e.title, e == null ? null : e.hint};
             case IDLE -> new String[]{player.current() == null ? "Вставь ссылку сверху или впиши название — найду и включу" : "Готово — нажми «Играть»", null};
         };
+    }
+
+    private String deviceName() {
+        var d = player.spotifyDevice();
+        return d == null ? "звук — в браузере, не в игре" : d.name() + " · звук — там, не в игре";
     }
 
     private void cover(GuiGraphicsExtractor g, Identifier tex, int x, int y, int size, float alpha, float scale) {
@@ -439,8 +479,8 @@ final class MusicPage {
     /** Меню «•••» плейлиста. */
     private void moreMenu(GuiGraphicsExtractor g, Theme t, float s) {
         int w = 200, ih = 28;
-        String[] items = {"Избранное", "Мои треки", "Настройки музыки", "Очистить очередь"};
-        Icon[] icons = {Icon.HEART, Icon.FOLDER, Icon.GEAR, Icon.TRASH};
+        String[] items = {"Spotify (браузер)", "Избранное", "Мои треки", "Настройки музыки", "Очистить очередь"};
+        Icon[] icons = {Icon.NOTE, Icon.HEART, Icon.FOLDER, Icon.GEAR, Icon.TRASH};
         int h = items.length * ih + 12, x = X0 + W - 16 - w, y = Y0 + 4 + 16 + 38 + 26 + Math.round((1 - s) * 8);
         int a = Math.round(255 * s);
         screen.hits.add(new OculusMenuScreen.Hit(X0, Y0, W, H, b -> showMore = false, null, d -> {}, null));
@@ -449,21 +489,230 @@ final class MusicPage {
             int iy = y + 6 + i * ih;
             float hv = hover("mm" + i, x + 6, iy, w - 12, ih);
             if (hv > 0.01f) Render2D.roundedRect(g, x + 6, iy, w - 12, ih, 9, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(22 * hv * s)));
-            int ic = ColorUtil.withAlpha(i == 3 ? t.danger : t.text, a);
+            int ic = ColorUtil.withAlpha(i == items.length - 1 ? t.danger : t.text, a);
             Icons.draw(g, icons[i], x + 22, iy + ih / 2f, 13, ic);
             Render2D.textCrisp(g, items[i], x + 38, iy + ih / 2f - 4.5f * screen.SMALL, screen.SMALL, ic, false);
             final int k = i;
             screen.hits.add(new OculusMenuScreen.Hit(x + 6, iy, w - 12, ih, b -> {
                 showMore = false;
                 switch (k) {
-                    case 0 -> { player.loadFavorites(); queueScroll.snap(0); }
-                    case 1 -> { player.loadLocal(); queueScroll.snap(0); }
-                    case 2 -> showSettings = true;
+                    case 0 -> openSpotify();
+                    case 1 -> { player.loadFavorites(); queueScroll.snap(0); }
+                    case 2 -> { player.loadLocal(); queueScroll.snap(0); }
+                    case 3 -> showSettings = true;
                     default -> player.clear();
                 }
             }, null, null, null));
         }
     }
+
+    // ===================================================================================================== Spotify Connect
+    private void openSpotify() {
+        showSpotify = true;
+        showMore = false;
+        showSettings = false;
+        clientId.set(settings.spotifyClientId == null ? "" : settings.spotifyClientId);
+        spLists = null;
+        spListError = null;
+        spScroll.snap(0);
+        player.refreshSpotifyDevices();
+    }
+
+    private void applyClientId() {
+        String v = clientId.text().trim();
+        if (!v.equals(settings.spotifyClientId)) { settings.spotifyClientId = v; settings.save(); }
+    }
+
+    /** Плейлисты пользователя постранично (первой строкой — «Любимые треки»). */
+    private void loadSpotifyLists() {
+        if (spLoading) return;
+        var sp = player.spotify();
+        int offset = spLists == null ? 0 : spNext;
+        if (offset < 0) return;
+        spLoading = true;
+        if (offset == 0) sp.likedCount().whenComplete((n, err) -> Minecraft.getInstance().execute(() -> { if (err == null) spLiked = n; }));
+        sp.playlists(offset).whenComplete((page, err) -> Minecraft.getInstance().execute(() -> {
+            spLoading = false;
+            if (err != null) {
+                spListError = milk.oculusvisuals.music.api.SpotifyConnect.detail(err);
+                if (spLists == null) spLists = new java.util.ArrayList<>();
+                spNext = -1;
+                return;
+            }
+            if (spLists == null) spLists = new java.util.ArrayList<>();
+            spLists.addAll(page.items());
+            spNext = page.nextOffset();
+        }));
+    }
+
+    /** Панель Spotify поверх плейлиста: вход (инструкция, Client ID), устройство и плейлисты пользователя. */
+    private void spotifyPanel(GuiGraphicsExtractor g, Theme t, float s) {
+        var sp = player.spotify();
+        int x = X0 + W - LIST_W, y = Y0 + 4 + Math.round((1 - s) * 10), w = LIST_W, h = H - 8;
+        int a = Math.round(255 * s);
+        screen.hits.add(new OculusMenuScreen.Hit(X0, Y0, W, H, b -> { showSpotify = false; idFocused = false; applyClientId(); }, null, d -> {}, null));
+        popupBg(g, t, x, y, w, h, s);
+        screen.hits.add(new OculusMenuScreen.Hit(x, y, w, h, b -> idFocused = false, null, d -> {}, null));
+        Gfx.pushAlpha(s);
+        // шапка: значок, заголовок, закрыть
+        Render2D.circle(g, x + 26, y + 24, 9, t.glass() ? Source.SPOTIFY.color | 0xFF000000 : t.text);
+        for (int i = 0; i < 3; i++) Render2D.roundedRect(g, x + 26 - (8 - i * 2) / 2, y + 21 + i * 3, 8 - i * 2, 1, 1, 0xFF0E0E10);
+        Render2D.textCrisp(g, "Spotify через браузер", x + 44, y + 15, screen.TXT * 1.15f, t.text, false);
+        ui.iconButton(g, t, "spclose", Icon.CLOSE, x + w - 16 - 26, y + 11, 26, 26, false, false, () -> { showSpotify = false; idFocused = false; applyClientId(); });
+        String idLine = !sp.hasClientId() ? "Client ID не задан" : sp.ownClientId()
+                ? "Client ID: свой (…" + tail(sp.clientId()) + ")" : "Client ID: встроенный";
+        int ty = y + 44;
+        if (!sp.signedIn()) ty = spotifyLogin(g, t, sp, x, ty, w, idLine);
+        else spotifyLibrary(g, t, sp, x, ty, w, y + h, idLine);
+        Gfx.popAlpha();
+    }
+
+    private int spotifyLogin(GuiGraphicsExtractor g, Theme t, milk.oculusvisuals.music.api.SpotifyConnect sp, int x, int y, int w, String idLine) {
+        int lx = x + 18, tw = w - 36;
+        boolean builtin = !milk.oculusvisuals.music.api.SpotifyConnect.builtinClientId().isEmpty();
+        y = para(g, t, "Музыка играет в Spotify на open.spotify.com, а мод включает твои плейлисты и управляет плеером. "
+                + "Звук в игру не передаётся. Управление требует Spotify Premium.", lx, y, tw, t.textMuted);
+        y += 6;
+        if (!builtin) {
+            y = para(g, t, "1. Открой developer.spotify.com → Dashboard → Create app (отметь Web API).", lx, y, tw, t.text);
+            y = para(g, t, "2. В Redirect URIs впиши этот адрес и сохрани:", lx, y, tw, t.text);
+            String ru = milk.oculusvisuals.music.api.SpotifyProtocol.REDIRECT_URI;
+            boolean copied = System.currentTimeMillis() - spCopiedAt < 1500;
+            String cl = copied ? "Скопировано" : "Копировать";
+            float cw = ui.buttonWidth(cl, copied ? Icon.CHECK : Icon.LINK);
+            Render2D.roundedRect(g, lx, y, tw, 24, 8, ColorUtil.withAlpha(0xFFFFFFFF, 18));
+            Render2D.textCrisp(g, Render2D.trim(ru, (int) ((tw - cw - 20) / screen.SMALL)), lx + 10, y + 12 - 4.5f * screen.SMALL, screen.SMALL, t.text, false);
+            ui.button(g, t, "spcopy", cl, copied ? Icon.CHECK : Icon.LINK, lx + tw - cw - 2, y + 2, cw, 20, Widgets.Kind.GLASS, () -> {
+                Minecraft.getInstance().keyboardHandler.setClipboard(ru);
+                spCopiedAt = System.currentTimeMillis();
+            });
+            y += 30;
+            y = para(g, t, "3. Settings → User Management — добавь e-mail своего аккаунта Spotify.", lx, y, tw, t.text);
+            y = para(g, t, "4. Скопируй Client ID приложения сюда и нажми «Войти». Секрет не нужен.", lx, y, tw, t.text);
+        } else {
+            y = para(g, t, "Нажми «Войти в Spotify» — откроется браузер, подтверди доступ и вернись в игру.", lx, y, tw, t.text);
+            y = para(g, t, "Свой Client ID (необязательно) — вместо встроенного:", lx, y, tw, t.textMuted);
+        }
+        y += 4;
+        ui.field(g, t, clientId, idFocused, lx, y, tw, 28, builtin ? "Встроенный Client ID" : "Client ID приложения Spotify", Icon.KEY,
+                () -> { idFocused = true; focused = false; }, () -> { clientId.clear(); applyClientId(); });
+        y += 34;
+        Render2D.textCrisp(g, idLine, lx, y, screen.SMALL, t.textMuted, false);
+        y += 18;
+        var auth = sp.auth();
+        boolean waiting = auth == milk.oculusvisuals.music.api.SpotifyConnect.Auth.WAITING_BROWSER || auth == milk.oculusvisuals.music.api.SpotifyConnect.Auth.EXCHANGING;
+        String ll = waiting ? "Жду браузер…" : "Войти в Spotify";
+        float lw = ui.buttonWidth(ll, Icon.KEY);
+        ui.button(g, t, "splogin2", ll, Icon.KEY, lx, y, lw, 28, Widgets.Kind.PRIMARY, () -> { idFocused = false; applyClientId(); sp.login(); });
+        float bx = lx + lw + 8;
+        if (waiting) {
+            float cw = ui.buttonWidth("Отмена", Icon.CLOSE);
+            ui.button(g, t, "spcancel", "Отмена", Icon.CLOSE, bx, y, cw, 28, Widgets.Kind.GLASS, sp::cancelLogin);
+        } else if (!builtin) {
+            String dl = "developer.spotify.com";
+            float dw = ui.buttonWidth(dl, Icon.LINK);
+            ui.button(g, t, "spdev", dl, Icon.LINK, bx, y, dw, 28, Widgets.Kind.GLASS,
+                    () -> milk.oculusvisuals.music.OpenLink.open("https://developer.spotify.com/dashboard"));
+        }
+        y += 36;
+        if (sp.authMessage() != null) y = para(g, t, sp.authMessage(), lx, y, tw, waiting ? t.textMuted : t.danger);
+        return y;
+    }
+
+    private void spotifyLibrary(GuiGraphicsExtractor g, Theme t, milk.oculusvisuals.music.api.SpotifyConnect sp, int x, int y, int w, int bottom, String idLine) {
+        int lx = x + 18, tw = w - 36;
+        String who = sp.user() == null || sp.user().isBlank() ? "Вход выполнен" : "Вошли как " + sp.user();
+        float ow = ui.buttonWidth("Выйти", null);
+        Render2D.textCrisp(g, Render2D.trim(who, (int) ((tw - ow - 10) / screen.SMALL)), lx, y + 2, screen.SMALL, t.text, false);
+        Render2D.textCrisp(g, idLine, lx, y + 16, screen.SMALL, t.textMuted, false);
+        ui.button(g, t, "splogout", "Выйти", null, lx + tw - ow, y, ow, 24, Widgets.Kind.GLASS, () -> { sp.logout(); spLists = null; });
+        y += 36;
+        // устройство: клик — следующее из списка, «обновить» — заново спросить Spotify
+        var devs = player.spotifyDevices();
+        var dev = player.spotifyDevice();
+        Render2D.roundedRect(g, lx, y, tw, 30, 10, ColorUtil.withAlpha(0xFFFFFFFF, 16));
+        if (devs.isEmpty()) {
+            Render2D.textCrisp(g, Render2D.trim("Нет устройств — открой Spotify в браузере", (int) ((tw - 150) / screen.SMALL)), lx + 10, y + 15 - 4.5f * screen.SMALL, screen.SMALL, t.textMuted, false);
+            float bw = ui.buttonWidth("open.spotify.com", Icon.LINK);
+            ui.button(g, t, "spopen2", "open.spotify.com", Icon.LINK, lx + tw - bw - 34, y + 4, bw, 22, Widgets.Kind.PRIMARY,
+                    () -> milk.oculusvisuals.music.OpenLink.open("https://open.spotify.com"));
+        } else {
+            String dl = "Устройство: " + (dev == null ? "—" : dev.name() + (dev.active() ? " · активно" : "")) + (devs.size() > 1 ? "  ›" : "");
+            Render2D.textCrisp(g, Render2D.trim(dl, (int) ((tw - 50) / screen.SMALL)), lx + 10, y + 15 - 4.5f * screen.SMALL, screen.SMALL, t.text, false);
+            if (devs.size() > 1) screen.hits.add(new OculusMenuScreen.Hit(lx, y, tw - 34, 30, b -> {
+                int i = dev == null ? -1 : devs.indexOf(dev);
+                player.selectSpotifyDevice(devs.get((i + 1 + devs.size()) % devs.size()));
+            }, null, null, null));
+        }
+        ui.iconButton(g, t, "spdevs", Icon.RESET, lx + tw - 30, y + 3, 26, 24, false, false, player::refreshSpotifyDevices);
+        y += 40;
+        Render2D.textCrisp(g, "Мои плейлисты", lx, y, screen.TXT, t.text, false);
+        y += 20;
+        ui.divider(g, t, lx, y - 4, tw);
+        if (spLists == null && !spLoading) loadSpotifyLists();
+        // список: «Любимые треки» + плейлисты, с подгрузкой при прокрутке
+        int top = y, bot = bottom - 10, rowH = 44;
+        List<MusicCollection> lists = new java.util.ArrayList<>();
+        lists.add(milk.oculusvisuals.music.api.SpotifyProtocol.liked(spLiked));
+        if (spLists != null) lists.addAll(spLists);
+        int rows = lists.size() + (spNext >= 0 || spLoading ? 1 : 0);
+        spMax = Math.max(0, rows * rowH - (bot - top));
+        float sc = spScroll.get();
+        if (spNext >= 0 && !spLoading && sc > spMax - 300) loadSpotifyLists();
+        Render2D.scissor(g, x, top, w, bot - top);
+        for (int i = 0; i < rows; i++) {
+            int ry = top + i * rowH - Math.round(sc);
+            if (ry + rowH < top || ry > bot) continue;
+            if (i >= lists.size()) {
+                String l = spLoading ? "Загрузка…" : "";
+                Render2D.textCrisp(g, l, x + w / 2f - Render2D.width(l) * screen.SMALL / 2, ry + 16, screen.SMALL, t.textMuted, false);
+                continue;
+            }
+            MusicCollection c = lists.get(i);
+            boolean cur = player.connectQueue() && player.collection() != null && c.id().equals(player.collection().id());
+            float hv = screen.mouseY >= top && screen.mouseY < bot ? hover("spl" + i, lx - 6, ry, tw + 12, rowH - 2) : 0;
+            if (cur) Render2D.roundedRect(g, lx - 6, ry, tw + 12, rowH - 2, 10, ColorUtil.withAlpha(acc(t), 60));
+            else if (hv > 0.01f) Render2D.roundedRect(g, lx - 6, ry, tw + 12, rowH - 2, 10, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(18 * hv)));
+            int th = rowH - 10;
+            Render2D.roundedRect(g, lx, ry + 4, th, th, 7, i == 0 ? mixColor(0xFF4B3BCB, 0xFF9AD8C4, 0.35f) : darken(tint, 0.3f));
+            CoverCache.Cover cc = c.coverUrl() != null ? CoverCache.get(c.coverUrl()) : null;
+            if (cc != null && cc.texture != null) cover(g, cc.texture, lx, ry + 4, th, 1f, 1f);
+            else if (i == 0) heartIcon(g, lx + th / 2f, ry + 4 + th / 2f, 13, true, 0xFFFFFFFF);
+            else Icons.draw(g, Icon.NOTE, lx + th / 2f, ry + 4 + th / 2f, 14, 0xFFFFFFFF);
+            int nx = lx + th + 10, nw = tw - th - 10;
+            Render2D.textCrisp(g, Render2D.trim(c.title(), (int) (nw / screen.TXT)), nx, ry + 7, screen.TXT, cur ? lighten(acc(t), 0.45f) : t.text, false);
+            String sub = (c.total() >= 0 ? c.total() + " " + tracks(c.total()) : "Плейлист") + (c.owner() == null || c.owner().isBlank() ? "" : " · " + c.owner());
+            Render2D.textCrisp(g, Render2D.trim(sub, (int) (nw / screen.SMALL)), nx, ry + 24, screen.SMALL, t.textMuted, false);
+            int cy0 = Math.max(ry, top), ch = Math.min(ry + rowH, bot) - cy0;
+            if (ch > 0) screen.hits.add(new OculusMenuScreen.Hit(lx - 6, cy0, tw + 12, ch, b -> {
+                player.playSpotify(c);
+                showSpotify = false;
+                queueScroll.snap(0);
+            }, null, null, null));
+        }
+        Render2D.unscissor(g);
+        if (spListError != null) Render2D.textCrisp(g, Render2D.trim(spListError, (int) (tw / screen.SMALL)), lx, bot - 12, screen.SMALL, t.danger, false);
+        screen.hits.add(new OculusMenuScreen.Hit(x, top, w, bot - top, null, null,
+                d -> spScroll.to(Math.max(0, Math.min(spMax, spScroll.target() - d.floatValue() * 44))), null));
+    }
+
+    /** Абзац с переносом по словам; возвращает y под ним. */
+    private int para(GuiGraphicsExtractor g, Theme t, String text, int x, int y, int w, int color) {
+        float sc = screen.SMALL;
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            String next = line.isEmpty() ? word : line + " " + word;
+            if (Render2D.width(next) * sc > w && !line.isEmpty()) {
+                Render2D.textCrisp(g, line.toString(), x, y, sc, color, false);
+                y += 13;
+                line = new StringBuilder(word);
+            } else line = new StringBuilder(next);
+        }
+        if (!line.isEmpty()) { Render2D.textCrisp(g, line.toString(), x, y, sc, color, false); y += 13; }
+        return y + 3;
+    }
+
+    private static String tail(String s) { return s.length() <= 4 ? s : s.substring(s.length() - 4); }
 
     // ===================================================================================================== нижний плеер
     void drawPlayerBar(GuiGraphicsExtractor g, Theme t, int x, int y, int w, int h) {
@@ -513,7 +762,7 @@ final class MusicPage {
         int sw = Math.min(460, w - 2 * (nameW + 140)), sx = mid - sw / 2, sy = midY + 19;
         double dur = player.duration(), pos = player.position();
         float frac = dragSeek >= 0 ? dragSeek : dur > 0 ? (float) Math.min(1, pos / dur) : 0;
-        boolean seekable = dur > 0 && (player.mode() == PlaybackType.STREAM || player.mode() == PlaybackType.CLIENT);
+        boolean seekable = dur > 0 && (player.mode() == PlaybackType.STREAM || player.mode() == PlaybackType.CLIENT || player.mode() == PlaybackType.CONNECT);
         float hv = hover("seek", sx, sy - 6, sw, 12);
         int tk = 4 + Math.round(hv);
         Render2D.roundedRect(g, sx, sy - tk / 2, sw, tk, tk / 2, ColorUtil.withAlpha(t.text, 40));

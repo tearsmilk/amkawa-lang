@@ -5,6 +5,9 @@ import milk.oculusvisuals.music.api.LocalMusicApi;
 import milk.oculusvisuals.music.api.MockMusicApi;
 import milk.oculusvisuals.music.api.MusicApi;
 import milk.oculusvisuals.music.api.RemoteMusicApi;
+import milk.oculusvisuals.music.api.LinkParser;
+import milk.oculusvisuals.music.api.SpotifyConnect;
+import milk.oculusvisuals.music.api.SpotifyProtocol;
 import milk.oculusvisuals.music.audio.AudioEngine;
 import milk.oculusvisuals.music.model.MusicCollection;
 import milk.oculusvisuals.music.model.MusicError;
@@ -58,6 +61,16 @@ public final class MusicPlayer {
     private int ticks;
     private boolean restored;
 
+    // Spotify Connect: очередь из Web API, играет устройство пользователя (браузер), состояние — опросом /me/player
+    private SpotifyConnect spotify;
+    private boolean connectQueue;
+    private SpotifyProtocol.State spState;
+    private SpotifyProtocol.Device spDevice;
+    private List<SpotifyProtocol.Device> spDevices = List.of();
+    private long spPolledAt, spHoldUntil, spErrorUntil, spVolumeAt;
+    private boolean spPolling;
+    private int spVolumePending = -1;
+
     private MusicPlayer() {}
 
     // ------------------------------------------------------------------ доступ
@@ -76,6 +89,19 @@ public final class MusicPlayer {
     public boolean shuffle() { return settings.shuffle; }
     public Repeat repeat() { try { return Repeat.valueOf(settings.repeat); } catch (Exception e) { return Repeat.OFF; } }
     public String apiName() { return api().name(); }
+
+    /** Spotify Connect (вход через браузер). */
+    public SpotifyConnect spotify() {
+        if (spotify == null) spotify = new SpotifyConnect(settings, r -> Minecraft.getInstance().execute(r));
+        return spotify;
+    }
+
+    /** Состояние Spotify из последнего опроса (null — ничего не играет / не опрашивали). */
+    public SpotifyProtocol.State spotifyState() { return spState; }
+    public SpotifyProtocol.Device spotifyDevice() { return spDevice; }
+    public List<SpotifyProtocol.Device> spotifyDevices() { return spDevices; }
+    /** Очередь пришла из Spotify Connect (клики по трекам включают их в браузере). */
+    public boolean connectQueue() { return connectQueue; }
 
     public AudioEngine engine() {
         if (engine == null) {
@@ -110,6 +136,7 @@ public final class MusicPlayer {
         return switch (mode()) {
             case STREAM -> engine != null && (engine.state() == AudioEngine.State.PLAYING || engine.state() == AudioEngine.State.BUFFERING);
             case CLIENT -> SpotifyClient.now() != null ? SpotifyClient.now().playing() : status == Status.CLIENT;
+            case CONNECT -> spState != null ? spState.playing() : status == Status.PLAYING || status == Status.BUFFERING;
             default -> false;
         };
     }
@@ -117,17 +144,20 @@ public final class MusicPlayer {
     public double position() {
         if (mode() == PlaybackType.STREAM && engine != null) return engine.position();
         if (mode() == PlaybackType.CLIENT && SpotifyClient.now() != null) return SpotifyClient.now().position();
+        if (mode() == PlaybackType.CONNECT && spState != null) return spState.positionNow(System.currentTimeMillis()) / 1000.0;
         return 0;
     }
 
     public double duration() {
         if (mode() == PlaybackType.STREAM && engine != null && engine.duration() > 0) return engine.duration();
         if (mode() == PlaybackType.CLIENT && SpotifyClient.now() != null) return SpotifyClient.now().duration();
+        if (mode() == PlaybackType.CONNECT && spState != null && spState.durationMs() > 0) return spState.durationMs() / 1000.0;
         return current == null ? 0 : current.durationMs() / 1000.0;
     }
 
     /** Название/исполнитель/обложка для показа: в режиме Spotify — то, что реально играет в приложении. */
     public MusicTrack display() {
+        if (mode() == PlaybackType.CONNECT && spState != null && spState.track() != null) return spState.track();
         if (current == null) return null;
         SpotifyClient.Now n = mode() == PlaybackType.CLIENT ? SpotifyClient.now() : null;
         if (n == null || n.title() == null || n.title().isBlank()) return current;
@@ -143,6 +173,22 @@ public final class MusicPlayer {
         if (url == null || url.isBlank()) { fail(MusicError.INVALID_LINK); return; }
         if (url.equals("local:")) { loadLocal(); return; }
         if (url.equals("fav:")) { loadFavorites(autoplay, startIndex, startPos); return; }
+        if (url.equals(SpotifyProtocol.LIKED_ID)) {
+            if (spotify().signedIn()) loadConnect(SpotifyProtocol.liked(-1), autoplay, startIndex);
+            else fail(MusicError.SPOTIFY_LOGIN);
+            return;
+        }
+        // ссылка Spotify и вход выполнен — играем через Spotify Connect (браузер); иначе — как раньше, поиск в открытых источниках
+        LinkParser.Link link = LinkParser.parse(url.trim(), settings.customHost);
+        if (link != null && link.source() == milk.oculusvisuals.music.model.Source.SPOTIFY && link.id() != null
+                && link.kind() != LinkParser.Kind.UNKNOWN && spotify().signedIn()) {
+            loadConnectLink(link, url.trim(), autoplay, startIndex, startPos);
+            return;
+        }
+        loadOpen(url, autoplay, startIndex, startPos);
+    }
+
+    private void loadOpen(String url, boolean autoplay, int startIndex, double startPos) {
         long token = ++loadToken;
         sourceUrl = url.trim();
         error = null;
@@ -156,6 +202,7 @@ public final class MusicPlayer {
 
     private void applyResolve(ResolveResult res, boolean autoplay, int startIndex, double startPos) {
         stopPlayback();
+        connectQueue = false;
         queue.clear();
         collection = res.collection();
         if (res.isCollection()) {
@@ -201,6 +248,7 @@ public final class MusicPlayer {
             if (token != loadToken) return;
             if (err != null) { fail(MusicError.of(err)); return; }
             boolean playingNow = isPlaying();
+            connectQueue = false;
             queue.clear();
             queue.addAll(list);
             collection = new MusicCollection("search:" + q, milk.oculusvisuals.music.model.Source.CUSTOM, MusicCollection.Kind.PLAYLIST,
@@ -236,6 +284,7 @@ public final class MusicPlayer {
                 }
                 emptyLocal = false;
                 stopPlayback();
+                connectQueue = false;
                 queue.clear();
                 queue.addAll(found);
                 collection = new MusicCollection("local:all", milk.oculusvisuals.music.model.Source.DIRECT, MusicCollection.Kind.PLAYLIST,
@@ -277,6 +326,7 @@ public final class MusicPlayer {
         error = null;
         if (settings.favorites.isEmpty()) { fail(MusicError.UNAVAILABLE); return; }
         stopPlayback();
+        connectQueue = false;
         queue.clear();
         queue.addAll(settings.favorites);
         collection = new MusicCollection("fav:all", milk.oculusvisuals.music.model.Source.CUSTOM, MusicCollection.Kind.PLAYLIST,
@@ -297,6 +347,20 @@ public final class MusicPlayer {
         if (collection == null || nextOffset < 0 || loadingMore) { if (then != null) then.run(); return; }
         loadingMore = true;
         long token = loadToken;
+        if (connectQueue) {
+            spotify().items(collection, nextOffset, 50).whenComplete((page, err) -> Minecraft.getInstance().execute(() -> {
+                loadingMore = false;
+                if (token != loadToken) return;
+                if (err == null) {
+                    queue.addAll(page.items());
+                    total = page.total() >= 0 ? page.total() : total;
+                    nextOffset = page.nextOffset();
+                    rebuildOrder();
+                } else nextOffset = -1;
+                if (then != null) then.run();
+            }));
+            return;
+        }
         api().playlistTracks(collection, nextOffset, 50).whenComplete((page, err) -> Minecraft.getInstance().execute(() -> {
             loadingMore = false;
             if (token != loadToken) return;
@@ -319,11 +383,13 @@ public final class MusicPlayer {
 
     private void playIndex(int i, double startPos) {
         if (i < 0 || i >= queue.size()) return;
+        if (connectQueue) { connectPlay(i, startPos); return; }
         index = i;
         current = queue.get(i);
         changedAt = System.currentTimeMillis();
         error = null;
         stopPlayback();
+        if (mode() == PlaybackType.CONNECT) { leaveConnect(); playback = null; }
         if (!current.available() || current.playback() == PlaybackType.UNAVAILABLE) { unavailable(current, current.unavailableReason()); return; }
         status = Status.BUFFERING;
         long token = ++loadToken;
@@ -342,6 +408,7 @@ public final class MusicPlayer {
     }
 
     private void startPlayback(MusicTrack t, PlaybackInfo info, double startPos) {
+        if (info.type() != PlaybackType.CONNECT) leaveConnect();
         playback = info;
         switch (info.type()) {
             case STREAM -> {
@@ -358,6 +425,7 @@ public final class MusicPlayer {
                 OpenLink.open(info.uri() != null ? info.uri() : t.pageUrl());
                 status = Status.EXTERNAL;
             }
+            case CONNECT -> connectPlay(Math.max(0, index), startPos);
             case UNAVAILABLE -> { if ("restricted".equals(info.message())) fail(MusicError.RESTRICTED); else unavailable(t, info.message()); }
         }
     }
@@ -398,11 +466,20 @@ public final class MusicPlayer {
                 else startPlayback(current, playback, 0);
             }
             case EXTERNAL -> OpenLink.open(playback.uri() != null ? playback.uri() : current.pageUrl());
+            case CONNECT -> {
+                if (spState == null || spState.track() == null) { playIndex(Math.max(0, index)); return; }
+                boolean play = !spState.playing();
+                hold(new SpotifyProtocol.State(play, spState.positionNow(System.currentTimeMillis()), spState.durationMs(), spState.track(),
+                        spState.contextUri(), spState.shuffle(), spState.repeat(), spState.device(), System.currentTimeMillis()));
+                status = play ? Status.PLAYING : Status.PAUSED;
+                command(play ? spotify().resume(null) : spotify().pause(null));
+            }
             default -> playIndex(index);
         }
     }
 
     public void next() {
+        if (mode() == PlaybackType.CONNECT && spState != null) { command(spotify().next(null)); spPolledAt = 0; return; }
         if (index < 0 && !order.isEmpty()) { playIndex(order.get(0)); return; }
         if (mode() == PlaybackType.CLIENT && SpotifyClient.fullControl() && queue.size() <= 1) { SpotifyClient.next(); return; }
         int pos = order.indexOf(index);
@@ -413,6 +490,7 @@ public final class MusicPlayer {
     }
 
     public void previous() {
+        if (mode() == PlaybackType.CONNECT && spState != null) { command(spotify().previous(null)); spPolledAt = 0; return; }
         if (mode() == PlaybackType.CLIENT && SpotifyClient.fullControl() && queue.size() <= 1) { SpotifyClient.previous(); return; }
         if (position() > 3) { seek(0); return; }
         int pos = order.indexOf(index);
@@ -426,6 +504,12 @@ public final class MusicPlayer {
     public void seek(double sec) {
         if (mode() == PlaybackType.STREAM && engine != null) engine.seek(sec);
         else if (mode() == PlaybackType.CLIENT) SpotifyClient.seek(sec);
+        else if (mode() == PlaybackType.CONNECT && spState != null) {
+            long ms = Math.round(Math.max(0, sec) * 1000);
+            hold(new SpotifyProtocol.State(spState.playing(), ms, spState.durationMs(), spState.track(), spState.contextUri(),
+                    spState.shuffle(), spState.repeat(), spState.device(), System.currentTimeMillis()));
+            command(spotify().seek(null, ms));
+        }
     }
 
     public void setVolume(float v) {
@@ -443,12 +527,14 @@ public final class MusicPlayer {
     private void applyVolume() {
         if (engine != null) { engine.setVolume(settings.volume); engine.setMuted(settings.muted); }
         if (mode() == PlaybackType.CLIENT) SpotifyClient.volume(settings.muted ? 0 : settings.volume);
+        if (mode() == PlaybackType.CONNECT) spVolumePending = Math.round((settings.muted ? 0 : settings.volume) * 100);   // отправит тик (не чаще 4 раз в секунду)
     }
 
     public void toggleShuffle() {
         settings.shuffle = !settings.shuffle;
         rebuildOrder();
         if (mode() == PlaybackType.CLIENT) SpotifyClient.shuffle(settings.shuffle);
+        if (mode() == PlaybackType.CONNECT) command(spotify().shuffle(null, settings.shuffle));
         settings.save();
     }
 
@@ -456,6 +542,7 @@ public final class MusicPlayer {
         Repeat r = repeat();
         settings.repeat = (r == Repeat.OFF ? Repeat.ALL : r == Repeat.ALL ? Repeat.ONE : Repeat.OFF).name();
         if (mode() == PlaybackType.CLIENT) SpotifyClient.repeat(repeat() != Repeat.OFF);
+        if (mode() == PlaybackType.CONNECT) command(spotify().repeat(null, SpotifyProtocol.repeatState(repeat() != Repeat.OFF, repeat() == Repeat.ONE)));
         settings.save();
     }
 
@@ -468,6 +555,8 @@ public final class MusicPlayer {
     public void clear() {
         loadToken++;
         stopPlayback();
+        connectQueue = false;
+        spState = null;
         queue.clear();
         order.clear();
         collection = null;
@@ -523,6 +612,7 @@ public final class MusicPlayer {
         }
         if (engine != null && status == Status.BUFFERING && engine.state() == AudioEngine.State.PLAYING) status = Status.PLAYING;
         if (mode() == PlaybackType.CLIENT) SpotifyClient.poll();
+        if (mode() == PlaybackType.CONNECT) tickConnect();
 
         // свёрнутая игра
         if (!settings.playWhenMinimized && engine != null) {
@@ -538,6 +628,203 @@ public final class MusicPlayer {
             settings.save();
             if (api instanceof RemoteMusicApi remote) remote.saveState(settings.stateJson()).exceptionally(t -> null);
         }
+    }
+
+    // ------------------------------------------------------------------ Spotify Connect
+    /** Плейлист / альбом / «Любимые треки» из Spotify: первая страница в очередь, (авто)запуск на устройстве. */
+    public void playSpotify(MusicCollection c) { loadConnect(c, true, 0); }
+
+    private void loadConnect(MusicCollection c, boolean autoplay, int startIndex) {
+        long token = ++loadToken;
+        error = null;
+        status = Status.LOADING_PLAYLIST;
+        spotify().items(c, 0, 50).whenComplete((page, err) -> Minecraft.getInstance().execute(() -> {
+            if (token != loadToken) return;
+            if (err != null) { fail(MusicError.of(err)); return; }
+            stopPlayback();
+            queue.clear();
+            queue.addAll(page.items());
+            connectQueue = true;
+            String cover = c.coverUrl() == null && !page.items().isEmpty() ? page.items().get(0).coverUrl() : c.coverUrl();
+            collection = new MusicCollection(c.id(), c.source(), c.kind(), c.title(), c.owner(), cover,
+                    page.total() >= 0 ? page.total() : c.total(), c.pageUrl(), c.uri());
+            total = collection.total();
+            nextOffset = page.nextOffset();
+            index = -1;
+            rebuildOrder();
+            sourceUrl = SpotifyProtocol.LIKED_ID.equals(c.id()) ? SpotifyProtocol.LIKED_ID : c.pageUrl();
+            settings.lastUrl = sourceUrl;
+            settings.save();
+            changedAt = System.currentTimeMillis();
+            if (queue.isEmpty()) { fail(MusicError.UNAVAILABLE); return; }
+            int i = Math.max(0, Math.min(queue.size() - 1, startIndex));
+            if (autoplay) connectPlay(i, 0);
+            else { index = i; current = queue.get(i); status = Status.IDLE; }
+        }));
+    }
+
+    /** Ссылка Spotify при выполненном входе: трек — один в очереди, плейлист / альбом — как коллекция. */
+    private void loadConnectLink(LinkParser.Link link, String url, boolean autoplay, int startIndex, double startPos) {
+        long token = ++loadToken;
+        error = null;
+        status = link.kind() == LinkParser.Kind.TRACK ? Status.LOADING_TRACK : Status.LOADING_PLAYLIST;
+        if (link.kind() == LinkParser.Kind.TRACK) {
+            spotify().track(link.id()).whenComplete((t, err) -> Minecraft.getInstance().execute(() -> {
+                if (token != loadToken) return;
+                if (err != null) { connectFallback(err, url, autoplay, startIndex, startPos); return; }
+                stopPlayback();
+                queue.clear();
+                queue.add(t);
+                connectQueue = true;
+                collection = null;
+                total = 1;
+                nextOffset = -1;
+                index = -1;
+                rebuildOrder();
+                sourceUrl = url;
+                settings.lastUrl = url;
+                settings.save();
+                if (autoplay) connectPlay(0, startPos); else { index = 0; current = t; status = Status.IDLE; }
+            }));
+            return;
+        }
+        (link.kind() == LinkParser.Kind.ALBUM ? spotify().album(link.id()) : spotify().playlist(link.id()))
+                .whenComplete((c, err) -> Minecraft.getInstance().execute(() -> {
+                    if (token != loadToken) return;
+                    if (err != null || c == null) { connectFallback(err, url, autoplay, startIndex, startPos); return; }
+                    loadConnect(c, autoplay, startIndex);
+                }));
+    }
+
+    /** Spotify не дал данные (закрытый плейлист, ограничения режима разработки) — пробуем открытые источники, как без входа. */
+    private void connectFallback(Throwable err, String url, boolean autoplay, int startIndex, double startPos) {
+        MusicError e = MusicError.of(err);
+        if (e == MusicError.OFFLINE || e == MusicError.SPOTIFY_RATE_LIMIT) { fail(e); return; }
+        OculusVisuals.LOGGER.info("Spotify Connect: {} — ищу в открытых источниках", SpotifyConnect.detail(err));
+        loadOpen(url, autoplay, startIndex, startPos);
+    }
+
+    /** Включить трек очереди на устройстве Spotify (контекст плейлиста с этим треком или список uris). */
+    private void connectPlay(int i, double startPos) {
+        if (i < 0 || i >= queue.size()) return;
+        index = i;
+        current = queue.get(i);
+        changedAt = System.currentTimeMillis();
+        error = null;
+        stopPlayback();
+        playback = new PlaybackInfo(PlaybackType.CONNECT, null, null, current.uri(), "Spotify в браузере", List.of());
+        if (!current.available() || current.uri() == null) { unavailable(current, current.unavailableReason()); return; }
+        status = Status.BUFFERING;
+        long token = ++loadToken;
+        MusicTrack t = current;
+        String context = collection != null && collection.uri() != null ? collection.uri() : null;
+        List<String> uris = new ArrayList<>();
+        if (context == null) for (int k = i; k < queue.size() && uris.size() < 100; k++) if (queue.get(k).uri() != null && queue.get(k).available()) uris.add(queue.get(k).uri());
+        long pos = Math.round(Math.max(0, startPos) * 1000);
+        SpotifyConnect sp = spotify();
+        sp.devices().thenCompose(list -> {
+            SpotifyProtocol.Device d = SpotifyProtocol.pickDevice(list, settings.spotifyDeviceId);
+            Minecraft.getInstance().execute(() -> { spDevices = list; spDevice = d; });
+            if (d == null) throw MusicError.SPOTIFY_NO_DEVICE.fail(null);
+            return sp.play(d.id(), context, uris, context != null ? t.uri() : null, 0, pos);
+        }).whenComplete((v, err) -> Minecraft.getInstance().execute(() -> {
+            if (token != loadToken) return;
+            if (err != null) { connectError(err); return; }
+            status = Status.PLAYING;
+            hold(new SpotifyProtocol.State(true, pos, t.durationMs(), t, context, settings.shuffle, "off", spDevice, System.currentTimeMillis()));
+            spPolledAt = System.currentTimeMillis() - 400;   // первый опрос — чуть позже, когда устройство переключится
+        }));
+        if (index >= queue.size() - 5) loadMore();
+    }
+
+    /** Выбрать устройство (и перенести на него воспроизведение, если что-то играет). */
+    public void selectSpotifyDevice(SpotifyProtocol.Device d) {
+        if (d == null) return;
+        spDevice = d;
+        settings.spotifyDeviceId = d.id() == null ? "" : d.id();
+        settings.save();
+        if (d.id() != null && mode() == PlaybackType.CONNECT && isPlaying()) command(spotify().transfer(d.id(), true));
+    }
+
+    /** Обновить список устройств (для меню). */
+    public void refreshSpotifyDevices() {
+        if (!spotify().signedIn()) return;
+        spotify().devices().whenComplete((list, err) -> Minecraft.getInstance().execute(() -> {
+            if (err != null) return;
+            spDevices = list;
+            spDevice = SpotifyProtocol.pickDevice(list, settings.spotifyDeviceId);
+        }));
+    }
+
+    /** Команда плееру: ошибку показываем, состояние уточнит следующий опрос. */
+    private void command(java.util.concurrent.CompletableFuture<?> f) {
+        f.whenComplete((v, err) -> Minecraft.getInstance().execute(() -> {
+            if (err != null) connectError(err);
+            else spPolledAt = Math.min(spPolledAt, System.currentTimeMillis() - 700);
+        }));
+    }
+
+    private void connectError(Throwable err) {
+        MusicError e = MusicError.of(err);
+        OculusVisuals.LOGGER.debug("Spotify Connect: {}", SpotifyConnect.detail(err));
+        spHoldUntil = 0;
+        spErrorUntil = System.currentTimeMillis() + 5000;
+        fail(e);
+    }
+
+    /** Оптимистичное состояние сразу после команды — чтобы кнопки не «прыгали», пока Spotify не ответит. */
+    private void hold(SpotifyProtocol.State s) {
+        spState = s;
+        spHoldUntil = System.currentTimeMillis() + 1200;
+    }
+
+    /** Состояние плеера уходит из Spotify, если играет что-то своё (поток, файлы). */
+    private void leaveConnect() {
+        if (mode() == PlaybackType.CONNECT && spState != null && spState.playing() && spotify().signedIn()) spotify().pause(null).exceptionally(t -> null);
+        spState = null;
+    }
+
+    /** Опрос /me/player: раз в секунду при открытом меню, раз в 2 с в игре, только пока играет или открыто меню; 429 — пауза. */
+    private void tickConnect() {
+        SpotifyConnect sp = spotify();
+        long now = System.currentTimeMillis();
+        if (spVolumePending >= 0 && now - spVolumeAt > 250 && sp.signedIn()) {
+            spVolumeAt = now;
+            command(sp.volume(null, spVolumePending));
+            spVolumePending = -1;
+        }
+        if (!sp.signedIn() || spPolling || sp.rateLimited()) return;
+        boolean menu = Minecraft.getInstance().gui.screen() instanceof milk.oculusvisuals.menu.OculusMenuScreen;
+        if (!menu && !isPlaying()) return;
+        if (now - spPolledAt < (menu ? 1000 : 2000)) return;
+        spPolledAt = now;
+        spPolling = true;
+        long token = loadToken;
+        sp.state().whenComplete((st, err) -> Minecraft.getInstance().execute(() -> {
+            spPolling = false;
+            if (err != null) {
+                MusicError e = MusicError.of(err);
+                if (e == MusicError.SPOTIFY_LOGIN) fail(e);
+                return;
+            }
+            if (token != loadToken || mode() != PlaybackType.CONNECT || System.currentTimeMillis() < spHoldUntil) return;
+            spState = st;
+            if (st != null && st.device() != null) spDevice = st.device();
+            if (st != null && st.track() != null && st.track().uri() != null) {
+                for (int k = 0; k < queue.size(); k++) if (st.track().uri().equals(queue.get(k).uri())) {
+                    if (k != index) { index = k; current = queue.get(k); changedAt = System.currentTimeMillis(); }
+                    break;
+                }
+                if (index >= queue.size() - 5) loadMore();
+            }
+            if (System.currentTimeMillis() < spErrorUntil) return;
+            if (st == null || st.track() == null) { if (status == Status.PLAYING) status = Status.PAUSED; return; }
+            error = null;
+            status = st.playing() ? Status.PLAYING : Status.PAUSED;
+            // режимы Spotify → кнопки плеера
+            settings.shuffle = st.shuffle();
+            settings.repeat = switch (st.repeat()) { case "track" -> Repeat.ONE.name(); case "context" -> Repeat.ALL.name(); default -> Repeat.OFF.name(); };
+        }));
     }
 
     private void onTrackEnded() {

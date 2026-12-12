@@ -43,6 +43,22 @@ HUD-модули перетаскиваются в редакторе (прил�
 
 Серверные части исходного мода (API, рейтинги, календарь активности) намеренно не реализованы.
 
+### Spotify через браузер (Spotify Connect)
+
+Раздел «Музыка» → «•••» → «Spotify (браузер)». Звук играет сам Spotify на open.spotify.com (устройство «Web Player»),
+мод только управляет им через официальный Web API — в игру звук не передаётся, DRM не трогается. Управление требует Spotify Premium.
+
+1. developer.spotify.com → Dashboard → Create app (Web API).
+2. Redirect URI: `http://127.0.0.1:43821/callback` (мод поднимает на этом порту локальный сервер на время входа).
+3. Settings → User Management — e-mail своего аккаунта (приложение в режиме разработки).
+4. Client ID — в поле панели (или `spotifyClientId` в `config/oculusvisuals/music.json`), «Войти в Spotify». Вход — PKCE, секрет не нужен;
+   refresh token хранится только в `music.json`. Встроенный Client ID: `SpotifyConnect.DEFAULT_CLIENT_ID` или ресурс
+   `assets/oculusvisuals/spotify_client_id.txt` (в репозитории его нет); свой из `music.json` важнее.
+
+После входа в панели — «Любимые треки» и плейлисты, выбор устройства; ссылки Spotify в поле ссылки тоже играют через Connect.
+Состояние опрашивается раз в 1–2 с, пока играет или открыто меню (429 — пауза по `Retry-After`). Код: `music/api/SpotifyConnect`
+(вход, токены, вызовы), `music/api/SpotifyProtocol` (PKCE, запросы, разбор ответов — покрыто тестами).
+
 ## Сборка
 
 ```bash
