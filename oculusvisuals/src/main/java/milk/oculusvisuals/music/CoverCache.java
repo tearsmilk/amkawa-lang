@@ -26,6 +26,8 @@ import java.util.Map;
 public final class CoverCache {
     public static final class Cover {
         public volatile Identifier texture;
+        /** Та же обложка, вырезанная кругом (для винилового диска). */
+        public volatile Identifier round;
         public volatile int color = 0xFF2A2420;   // средний насыщенный цвет — для подкраски интерфейса
         public volatile boolean failed;
         public final long requested = System.currentTimeMillis();
@@ -58,8 +60,9 @@ public final class CoverCache {
         while (CACHE.size() > MAX && it.hasNext()) {
             Cover old = it.next().getValue();
             it.remove();
-            Identifier tex = old.texture;
+            Identifier tex = old.texture, rnd = old.round;
             if (tex != null) Minecraft.getInstance().execute(() -> Minecraft.getInstance().getTextureManager().release(tex));
+            if (rnd != null) Minecraft.getInstance().execute(() -> Minecraft.getInstance().getTextureManager().release(rnd));
         }
     }
 
@@ -97,10 +100,15 @@ public final class CoverCache {
                         (src.getWidth() + side) / 2, (src.getHeight() + side) / 2, null);
                 g.dispose();
                 NativeImage img = new NativeImage(SIZE, SIZE, false);
+                NativeImage rimg = new NativeImage(SIZE, SIZE, false);
                 long r = 0, gr = 0, b = 0, n = 0;
                 for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) {
                     int argb = sq.getRGB(x, y) | 0xFF000000;
                     img.setPixel(x, y, argb);
+                    // круг со сглаженным краем на один пиксель
+                    float dx = x + 0.5f - SIZE / 2f, dy = y + 0.5f - SIZE / 2f;
+                    float cov = Math.max(0f, Math.min(1f, SIZE / 2f - (float) Math.sqrt(dx * dx + dy * dy)));
+                    rimg.setPixel(x, y, (Math.round(cov * 255) << 24) | (argb & 0xFFFFFF));
                     if ((x & 3) == 0 && (y & 3) == 0) {
                         int cr = (argb >> 16) & 0xFF, cg = (argb >> 8) & 0xFF, cb = argb & 0xFF;
                         int sat = Math.max(cr, Math.max(cg, cb)) - Math.min(cr, Math.min(cg, cb));
@@ -112,6 +120,9 @@ public final class CoverCache {
                 Minecraft.getInstance().execute(() -> {
                     Identifier id = Identifier.fromNamespaceAndPath("oculusvisuals", "music/cover_" + (counter++));
                     Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "oculusvisuals cover", img));
+                    Identifier rid = Identifier.fromNamespaceAndPath("oculusvisuals", "music/cover_round_" + (counter++));
+                    Minecraft.getInstance().getTextureManager().register(rid, new DynamicTexture(() -> "oculusvisuals cover round", rimg));
+                    c.round = rid;
                     c.color = avg;
                     c.texture = id;
                     c.readyAt = System.currentTimeMillis();

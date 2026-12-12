@@ -297,18 +297,7 @@ final class MusicPage {
             int r = cs / 2 + i * 14 + Math.round(beat * 8);
             Render2D.circle(g, cx + cs / 2, cy + cs / 2, r, ColorUtil.withAlpha(tint, Math.round((10 + (4 - i) * 6) * a)));
         }
-        Render2D.shadow(g, cx, cy, cs, cs, 22, Math.round(90 * a));
-        Render2D.roundedRect(g, cx, cy, cs, cs, 22, ColorUtil.withAlpha(darken(tint, 0.45f), Math.round(255 * a)));
-        float mix = Anim.easeOut(coverMix.get());
-        CoverCache.Cover prev = CoverCache.get(prevCoverUrl), cur = CoverCache.get(coverUrl);
-        if (mix < 1 && prev != null && prev.texture != null) cover(g, prev.texture, cx, cy, cs, (1 - mix) * a, 1f);
-        if (cur != null && cur.texture != null) {
-            float fadeIn = Math.min(1, (System.currentTimeMillis() - cur.readyAt) / 350f);
-            cover(g, cur.texture, cx, cy, cs, Math.min(mix, fadeIn) * a, 0.97f + 0.03f * mix);
-        } else {
-            Icons.draw(g, player.mode() == PlaybackType.RADIO ? Icon.RADIO : Icon.NOTE, cx + cs / 2f, cy + cs / 2f, Math.min(64, cs * 0.3f), ColorUtil.withAlpha(t.text, 110));
-        }
-        Render2D.roundedOutline(g, cx, cy, cs, cs, 22, ColorUtil.withAlpha(0xFFFFFFFF, 34));
+        vinyl(g, t, cx + cs / 2f, cy + cs / 2f, cs / 2f, a);
         if (track != null) {
             boolean fav = player.isFavorite(track);
             int hs = 30, hx = cx + cs - hs - 12, hy = cy + 12;
@@ -351,6 +340,51 @@ final class MusicPage {
             float obw = ui.buttonWidth(bl, Icon.KEY);
             ui.button(g, t, "splogin", bl, Icon.KEY, X0 + lw / 2f - obw / 2f, cy + cs - 42, obw, 26, Widgets.Kind.PRIMARY, this::openSpotify);
         }
+    }
+
+    private float vinylAngle, vinylSpeed;
+
+    /** Виниловый диск: чёрная пластинка с бороздками, в центре — обложка кругом (или значок), крутится, пока играет. */
+    private void vinyl(GuiGraphicsExtractor g, Theme t, float ccx, float ccy, float R, float a) {
+        float target = player.isPlaying() ? 0.55f : 0f;                     // оборотов в секунду
+        vinylSpeed += (target - vinylSpeed) * (1 - (float) Math.exp(-dt * (target > vinylSpeed ? 2.5f : 1.6f)));
+        vinylAngle = (vinylAngle + vinylSpeed * dt * 360f) % 360f;
+        int alpha = Math.round(255 * a);
+        Gfx.shadow(g, ccx - R, ccy - R + 6, R * 2, R * 2, R, 18, ColorUtil.withAlpha(0xFF000000, Math.round(130 * a)));
+        Gfx.gradient(g, ccx - R, ccy - R, R * 2, R * 2, R, ColorUtil.withAlpha(0xFF1C1C20, alpha), ColorUtil.withAlpha(0xFF0E0E11, alpha),
+                ColorUtil.withAlpha(0xFF060607, alpha), ColorUtil.withAlpha(0xFF111114, alpha));
+        // бороздки
+        float label = R * 0.40f;
+        for (float r = R * 0.96f; r > label + R * 0.04f; r -= R * 0.022f) {
+            int ga = Math.round((r > R * 0.9f || r < label + R * 0.1f ? 18 : 9) * a);
+            Gfx.ring(g, ccx, ccy, r, 0.8f, ColorUtil.withAlpha(0xFFFFFFFF, ga));
+        }
+        Gfx.ring(g, ccx, ccy, R - 0.5f, 1.2f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(28 * a)));
+        // вращающаяся часть: блики-сектора и наклейка
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(ccx, ccy);
+        pose.rotate((float) Math.toRadians(vinylAngle));
+        Gfx.arc(g, 0, 0, R * 0.7f, R * 0.5f, -30, 40, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(10 * a)));
+        Gfx.arc(g, 0, 0, R * 0.7f, R * 0.5f, 150, 40, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(10 * a)));
+        CoverCache.Cover cur = CoverCache.get(coverUrl);
+        if (cur != null && cur.round != null) {
+            float fadeIn = Math.min(1, (System.currentTimeMillis() - cur.readyAt) / 350f) * a;
+            Gfx.circle(g, 0, 0, label, ColorUtil.withAlpha(darken(tint, 0.3f), alpha));
+            int ls = Math.round(label * 2);
+            g.blit(RenderPipelines.GUI_TEXTURED, cur.round, -ls / 2, -ls / 2, 0, 0, ls, ls, 256, 256, 256, 256,
+                    ColorUtil.withAlpha(0xFFFFFFFF, Math.round(255 * fadeIn)));
+        } else {
+            Gfx.gradient(g, -label, -label, label * 2, label * 2, label, ColorUtil.withAlpha(lighten(tint, 0.15f), alpha),
+                    ColorUtil.withAlpha(tint, alpha), ColorUtil.withAlpha(darken(tint, 0.3f), alpha), ColorUtil.withAlpha(tint, alpha));
+            Icons.draw(g, player.mode() == PlaybackType.RADIO ? Icon.RADIO : Icon.NOTE, 0, 0, label * 0.9f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(220 * a)));
+        }
+        Gfx.ring(g, 0, 0, label, 1f, ColorUtil.withAlpha(0xFF000000, Math.round(90 * a)));
+        pose.popMatrix();
+        // отверстие и неподвижный блик
+        Gfx.circle(g, ccx, ccy, R * 0.035f + 2, ColorUtil.withAlpha(0xFF0B0B0D, alpha));
+        Gfx.ring(g, ccx, ccy, R * 0.035f + 2, 1f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(40 * a)));
+        Gfx.shadow(g, ccx - R * 0.75f, ccy - R * 0.85f, R * 0.7f, R * 0.35f, R * 0.17f, R * 0.25f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(14 * a)));
     }
 
     private String[] statusText() {
