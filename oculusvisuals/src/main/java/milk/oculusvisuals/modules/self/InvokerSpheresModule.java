@@ -57,7 +57,7 @@ public class InvokerSpheresModule extends Module {
         Vector3fc left = Render3D.left(ctx), up = Render3D.up(ctx);
         mesh.reset();
         for (Player p : mc().level.players()) {
-            if (!who.wearsVisible(p)) continue;
+            if (!who.wearsVisible(p) || milk.oculusvisuals.core.util.Visibility.hidden(p)) continue;
             Vec3 pos = Render3D.lerpPos(p, partial);
             Vec3 center = pos.add(0, p.getEyeHeight() + 0.05, 0);
             int n = count.getInt();

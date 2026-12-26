@@ -64,7 +64,7 @@ public class FootprintsModule extends Module {
         Set<UUID> seen = new HashSet<>();
         for (Player p : level.players()) {
             if (p != mc().player && !others.on()) continue;
-            if (p.isSpectator() || p.isPassenger()) continue;
+            if (p.isSpectator() || p.isPassenger() || milk.oculusvisuals.core.util.Visibility.hidden(p)) continue;
             if (p != mc().player && p.distanceToSqr(mc().player) > 64 * 64) continue;
             seen.add(p.getUUID());
             Track t = tracks.computeIfAbsent(p.getUUID(), k -> new Track());

@@ -42,7 +42,7 @@ public class ChinaHatModule extends Module {
             boolean isSelf = p == mc().player;
             if (isSelf && (!self.on() || mc().options.getCameraType().isFirstPerson())) continue;
             if (!isSelf && !(others.on() || friends.on() && Friends.isFriend(p))) continue;
-            if (p.isInvisible() || !p.isAlive()) continue;
+            if (milk.oculusvisuals.core.util.Visibility.hidden(p) || !p.isAlive()) continue;
             Vec3 pos = Render3D.lerpPos(p, partial);
             double y = pos.y + p.getBbHeight() + (p.isCrouching() ? -0.2 : 0) + 0.05;
             drawHat(ps, quads, lines, pos.x, y, pos.z);

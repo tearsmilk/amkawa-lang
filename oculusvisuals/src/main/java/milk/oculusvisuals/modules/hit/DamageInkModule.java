@@ -54,7 +54,7 @@ public class DamageInkModule extends Module {
         if (mc().level == null || mc().player == null) return;
         Map<Integer, Float> seen = new HashMap<>();
         for (Entity e : mc().level.entitiesForRendering()) {
-            if (!(e instanceof LivingEntity le) || e == mc().player || e.distanceToSqr(mc().player) > 48 * 48) continue;
+            if (!(e instanceof LivingEntity le) || e == mc().player || milk.oculusvisuals.core.util.Visibility.hidden(e) || e.distanceToSqr(mc().player) > 48 * 48) continue;
             float h = le.getHealth();
             seen.put(e.getId(), h);
             Float before = health.get(e.getId());

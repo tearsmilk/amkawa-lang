@@ -53,7 +53,7 @@ public class AfterimageModule extends Module {
         long life = Math.round(lifetime.get() * 1000);
         List<UUID> seen = new ArrayList<>();
         for (Player p : mc().level.players()) {
-            if (!who.wears(p) || p.isInvisible() || !p.isAlive()) continue;
+            if (!who.wears(p) || milk.oculusvisuals.core.util.Visibility.hidden(p) || !p.isAlive()) continue;
             seen.add(p.getUUID());
             ArrayDeque<Ghost> q = ghosts.computeIfAbsent(p.getUUID(), k -> new ArrayDeque<>());
             double speed = Math.hypot(p.getX() - p.xo, p.getZ() - p.zo) * 20.0;

@@ -42,7 +42,7 @@ public class TrailsModule extends Module {
         List<UUID> alive = new ArrayList<>();
         for (Player p : mc().level.players()) {
             boolean isSelf = p == mc().player;
-            if (isSelf && !self.on() || !isSelf && !others.on()) continue;
+            if (isSelf && !self.on() || !isSelf && (!others.on() || milk.oculusvisuals.core.util.Visibility.hidden(p))) continue;
             alive.add(p.getUUID());
             ArrayDeque<Vec3> q = trails.computeIfAbsent(p.getUUID(), k -> new ArrayDeque<>());
             Vec3 pos = p.position().add(0, p.getBbHeight() * 0.5, 0);

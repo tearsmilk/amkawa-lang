@@ -73,10 +73,11 @@ public final class ModuleRegistry {
     public static void tick() { each(Module::onTick, "onTick"); }
     public static void renderWorld(WorldRenderContext ctx) { each(m -> m.onRenderWorld(ctx), "onRenderWorld"); }
     public static void renderOverlay(GuiGraphicsExtractor g, DeltaTracker d) { each(m -> m.onRenderOverlay(g, d), "onRenderOverlay"); }
-    public static void attack(Entity e) { each(m -> m.onAttack(e), "onAttack"); }
+    /** Удар по сущности; по скрытым от игрока (невидимые, наблюдатели) визуалы не срабатывают — иначе они их выдают. */
+    public static void attack(Entity e) { if (milk.oculusvisuals.core.util.Visibility.hidden(e)) return; each(m -> m.onAttack(e), "onAttack"); }
     public static void totemPop(LivingEntity e) { each(m -> m.onTotemPop(e), "onTotemPop"); }
     public static void damage(LivingEntity e) { each(m -> m.onDamage(e), "onDamage"); }
-    public static void entityDeath(LivingEntity e) { each(m -> m.onEntityDeath(e), "onEntityDeath"); }
+    public static void entityDeath(LivingEntity e) { if (milk.oculusvisuals.core.util.Visibility.hidden(e)) return; each(m -> m.onEntityDeath(e), "onEntityDeath"); }
     public static void jump(LivingEntity e) { each(m -> m.onJump(e), "onJump"); }
     public static void joinWorld() { each(Module::onJoinWorld, "onJoinWorld"); }
     public static void disconnect() { each(Module::onDisconnect, "onDisconnect"); }

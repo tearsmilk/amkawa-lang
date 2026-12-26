@@ -41,8 +41,8 @@ public final class Targets {
     public static LivingEntity current() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return null;
-        if (last != null && last.isAlive()) return last;
-        if (mc.crosshairPickEntity instanceof LivingEntity le && le != mc.player && le.isAlive()) return le;
+        if (last != null && last.isAlive() && !Visibility.hidden(last)) return last;
+        if (mc.crosshairPickEntity instanceof LivingEntity le && le != mc.player && le.isAlive() && !Visibility.hidden(le)) return le;
         return null;
     }
 

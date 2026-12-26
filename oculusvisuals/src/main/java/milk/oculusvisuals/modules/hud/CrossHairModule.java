@@ -43,7 +43,7 @@ public class CrossHairModule extends Module {
         float target = dynamic.on() ? Math.min(6f, moving * 0.8f + (p.onGround() ? 0 : 3f) + (p.isSprinting() ? 1.5f : 0)) : 0f;
         spread.to(target);
         float s = spread.get();
-        boolean onTarget = mc().crosshairPickEntity instanceof LivingEntity;
+        boolean onTarget = mc().crosshairPickEntity instanceof LivingEntity le && !milk.oculusvisuals.core.util.Visibility.hidden(le);
         int c = onTarget ? hitColor.color() : color.color();
         int c2 = gradient.on() ? color2.color() : c;
         int sz = size.getInt(), gp = gap.getInt() + Math.round(s), th = thickness.getInt();

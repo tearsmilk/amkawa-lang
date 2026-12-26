@@ -224,6 +224,7 @@ public class DynamicLightsModule extends WorldShaderModule {
     private void entityLights(Minecraft mc, float partial, Vec3 eye, List<Light> out) {
         double reach = range.get() * 1.5;
         for (Entity entity : mc.level.entitiesForRendering()) {
+            if (milk.oculusvisuals.core.util.Visibility.hidden(entity)) continue;
             Vec3 at = entity.getPosition(partial);
             if (at.distanceToSqr(eye) > reach * reach) continue;
             boolean self = entity == mc.player;

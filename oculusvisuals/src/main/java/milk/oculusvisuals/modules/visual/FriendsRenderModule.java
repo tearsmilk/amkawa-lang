@@ -30,7 +30,7 @@ public class FriendsRenderModule extends Module {
         Render3D.begin(ctx);
         var ps = ctx.matrices();
         for (Player p : mc().level.players()) {
-            if (p == mc().player || !Friends.isFriend(p) || !p.isAlive()) continue;
+            if (p == mc().player || !Friends.isFriend(p) || !p.isAlive() || milk.oculusvisuals.core.util.Visibility.hidden(p)) continue;
             int c = color.color();
             Vec3 pos = Render3D.lerpPos(p, partial);
             switch (style.get()) {

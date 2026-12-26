@@ -47,7 +47,7 @@ public class JumpCirclesModule extends Module {
     public void onTick() {
         if (mc().level == null || mc().player == null) return;
         for (Player p : mc().level.players()) {
-            if (p != mc().player && !others.on()) continue;
+            if (p != mc().player && (!others.on() || milk.oculusvisuals.core.util.Visibility.hidden(p))) continue;
             boolean ground = p.onGround();
             Boolean was = wasOnGround.put(p.getId(), ground);
             if (Boolean.TRUE.equals(was) && !ground && p.getDeltaMovement().y > 0.08 && !p.isInWater() && !p.onClimbable()) spawn(p);

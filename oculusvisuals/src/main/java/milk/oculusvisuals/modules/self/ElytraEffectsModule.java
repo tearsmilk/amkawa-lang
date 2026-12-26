@@ -47,7 +47,7 @@ public class ElytraEffectsModule extends Module {
     }
 
     private boolean affects(Player p) {
-        return p == mc().player || others.on() && !p.isInvisible();
+        return p == mc().player || others.on() && !milk.oculusvisuals.core.util.Visibility.hidden(p);
     }
 
     @Override

@@ -44,7 +44,7 @@ public class HitboxesModule extends Module {
         var quads = Render3D.quads(ctx);
         for (Entity e : mc().level.entitiesForRendering()) {
             if (e == mc().player && mc().options.getCameraType().isFirstPerson()) continue;
-            if (!matches(e) || mc().player.distanceToSqr(e) > r2) continue;
+            if (!matches(e) || milk.oculusvisuals.core.util.Visibility.hidden(e) || mc().player.distanceToSqr(e) > r2) continue;
             int c = Friends.isFriend(e) ? friendColor.color() : color.color();
             AABB box = Render3D.lerpBox(e, partial);
             Render3D.lineBox(ps, lines, box, c);

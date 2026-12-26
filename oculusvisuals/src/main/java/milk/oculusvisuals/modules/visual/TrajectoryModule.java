@@ -84,7 +84,7 @@ public class TrajectoryModule extends Module {
             var bh = mc().level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
             Vec3 end = bh.getType() != HitResult.Type.MISS ? bh.getLocation() : null;
             AABB sweep = new AABB(from, to).inflate(0.5);
-            for (Entity e : mc().level.getEntities(p, sweep, en -> en.isPickable() && !en.isSpectator())) {
+            for (Entity e : mc().level.getEntities(p, sweep, en -> en.isPickable() && !milk.oculusvisuals.core.util.Visibility.hidden(en))) {
                 var c = e.getBoundingBox().inflate(0.3).clip(from, to);
                 if (c.isPresent() && (end == null || from.distanceToSqr(c.get()) < from.distanceToSqr(end))) end = c.get();
             }

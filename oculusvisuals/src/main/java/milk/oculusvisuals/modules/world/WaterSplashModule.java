@@ -77,7 +77,7 @@ public class WaterSplashModule extends Module {
         double r = radius.get();
         if (others.on()) {
             for (Entity e : level.getEntities((Entity) null, new AABB(self.getX() - r, self.getY() - r, self.getZ() - r, self.getX() + r, self.getY() + r, self.getZ() + r),
-                    e -> e instanceof LivingEntity || e instanceof AbstractBoat)) track(e);
+                    e -> (e instanceof LivingEntity || e instanceof AbstractBoat) && !milk.oculusvisuals.core.util.Visibility.hidden(e))) track(e);
         } else track(self);
         if (ticks % 100 == 0) { // забываем исчезнувших
             wasIn.keySet().removeIf(id -> level.getEntity(id) == null);

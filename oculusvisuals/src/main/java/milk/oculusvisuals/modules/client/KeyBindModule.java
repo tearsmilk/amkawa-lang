@@ -38,7 +38,7 @@ public class KeyBindModule extends Module {
         if (!isEnabled()) return false;
         if (hudEditor.isBound() && key == hudEditor.get()) { mc().gui.setScreen(new HudEditorScreen(null)); return true; }
         if (friendKey.isBound() && key == friendKey.get()) {
-            if (mc().crosshairPickEntity instanceof Player p && p != mc().player) {
+            if (mc().crosshairPickEntity instanceof Player p && p != mc().player && !milk.oculusvisuals.core.util.Visibility.hidden(p)) {
                 String n = p.getGameProfile().name();
                 Friends.toggle(n);
                 if (chatHint.on() && mc().player != null) mc().gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal("§7[§6Nao§7] " + (Friends.contains(n) ? "§f" + n + " §aдобавлен в друзья" : "§f" + n + " §cубран из друзей")));
