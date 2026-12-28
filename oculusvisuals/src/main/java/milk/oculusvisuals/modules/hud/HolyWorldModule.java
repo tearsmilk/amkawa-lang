@@ -200,6 +200,21 @@ public class HolyWorldModule extends HudModule {
     @Override
     protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         if (!editor && !shouldShow()) { setSize(10, 10); return; }
+        // пока зажат TAB (список игроков) — уезжает к ближнему краю экрана, отпустил — возвращается
+        tabHide.to(!editor && hideOnTab.on() && mc().options.keyPlayerList.isDown() ? 1 : 0);
+        float hide = milk.oculusvisuals.core.util.Anim.easeInOut(tabHide.get());
+        if (hide > 0.995f) return;
+        int sw = mc().getWindow().getGuiScaledWidth();
+        float off = x() + W / 2f < sw / 2f ? -(x() + W + 8) : (sw - x() + 8);
+        g.pose().pushMatrix();
+        g.pose().translate(off * hide, 0);
+        try { drawPanel(g, editor); } finally { g.pose().popMatrix(); }
+    }
+
+    private final milk.oculusvisuals.core.util.Anim tabHide = new milk.oculusvisuals.core.util.Anim(0, 12f);
+    private final BooleanSetting hideOnTab = add(new BooleanSetting("Прятать при TAB", "Уезжает за край экрана, пока открыт список игроков", true));
+
+    private void drawPanel(GuiGraphicsExtractor g, boolean editor) {
         Theme t = ThemeManager.current();
         List<Trade> trades = api.trades();
         Map<String, List<Event>> events = api.events();
