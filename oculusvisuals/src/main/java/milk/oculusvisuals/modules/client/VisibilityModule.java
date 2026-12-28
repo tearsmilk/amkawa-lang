@@ -18,5 +18,8 @@ public class VisibilityModule extends Module {
 
     @Override public boolean defaultEnabled() { return true; }
 
-    public boolean showInvisible() { return showInvisible.on(); }
+    /** Без «Показывать невидимых» модулю нечего показать: сервер запретил функцию — прячем и его. */
+    @Override public java.util.List<String> requiredFeatures() { return java.util.List.of(milk.oculusvisuals.core.net.Features.SHOW_INVISIBLE); }
+
+    public boolean showInvisible() { return Visibility.showInvisible(); }
 }

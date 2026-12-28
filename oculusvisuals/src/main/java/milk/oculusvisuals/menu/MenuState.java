@@ -39,5 +39,10 @@ public final class MenuState {
         }
     }
 
+    /** Сервер запретил открытый модуль (Feature Control) — страницу его настроек закрываем, возвращаемся к списку. */
+    public static void dropBlocked() {
+        if (selected != null && selected.isBlocked()) selected = null;
+    }
+
     private MenuState() {}
 }

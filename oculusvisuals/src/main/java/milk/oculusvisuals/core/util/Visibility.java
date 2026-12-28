@@ -1,5 +1,7 @@
 package milk.oculusvisuals.core.util;
 
+import milk.oculusvisuals.core.net.FeatureControl;
+import milk.oculusvisuals.core.net.Features;
 import milk.oculusvisuals.core.setting.BooleanSetting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -14,9 +16,12 @@ public final class Visibility {
 
     /** Общая настройка; показана в модулях «Видимость» (Клиент) и «Хитбоксы» — это один и тот же объект. */
     public static final BooleanSetting SHOW_INVISIBLE = new BooleanSetting("Показывать невидимых",
-            "Хитбоксы, цели, следы, числа урона и прочие визуалы работают и на игроках в инвизе (наблюдатели скрыты всегда)", true);
+            "Хитбоксы, цели, следы, числа урона и прочие визуалы работают и на игроках в инвизе (наблюдатели скрыты всегда)", true)
+            .<BooleanSetting>feature(Features.SHOW_INVISIBLE)
+            .onChange(on -> { if (on) FeatureControl.get().noteUsed(Features.SHOW_INVISIBLE); });
 
-    public static boolean showInvisible() { return SHOW_INVISIBLE.on(); }
+    /** Показывать ли невидимых: настройка включена и сервер её не запретил (Feature Control: show_invisible). */
+    public static boolean showInvisible() { return SHOW_INVISIBLE.on() && !SHOW_INVISIBLE.isBlocked(); }
 
     /** true — сущность скрыта от визуалов: наблюдатель или (если невидимых показывать нельзя) невидимка. */
     public static boolean hidden(Entity e) {

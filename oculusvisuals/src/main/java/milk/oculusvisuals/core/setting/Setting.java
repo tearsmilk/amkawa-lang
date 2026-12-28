@@ -12,6 +12,7 @@ public abstract class Setting<T> {
     protected final T defaultValue;
     protected T value;
     private BooleanSupplier visible = () -> true;
+    private String feature;           // отдельная функция Feature Control: запрещена сервером — настройка скрыта
     private Consumer<T> onChange = v -> {};
 
     protected Setting(String name, String description, T defaultValue) {
@@ -48,7 +49,19 @@ public abstract class Setting<T> {
         return (S) this;
     }
 
-    public boolean isVisible() { return visible.getAsBoolean(); }
+    /** Настройка — отдельная функция для Feature Control (см. core/net/Features): запрещённую сервер прячет из меню. */
+    @SuppressWarnings("unchecked")
+    public <S extends Setting<T>> S feature(String name) {
+        this.feature = name;
+        return (S) this;
+    }
+
+    public String feature() { return feature; }
+
+    /** Запрещена ли настройка сервером (тогда её нет нигде в интерфейсе и она ведёт себя как значение «выкл»). */
+    public boolean isBlocked() { return feature != null && milk.oculusvisuals.core.net.FeatureControl.blocked(feature); }
+
+    public boolean isVisible() { return !isBlocked() && visible.getAsBoolean(); }
 
     public abstract JsonElement save();
     public abstract void load(JsonElement json);

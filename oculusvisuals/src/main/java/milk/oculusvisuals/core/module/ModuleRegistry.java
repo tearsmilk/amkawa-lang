@@ -28,6 +28,28 @@ public final class ModuleRegistry {
 
     public static List<Module> all() { return Collections.unmodifiableList(MODULES); }
 
+    /** Модули, которые игрок может видеть: без запрещённых сервером (меню, поиск, HUD, бинды). */
+    public static List<Module> visible() {
+        List<Module> out = new ArrayList<>();
+        for (Module m : MODULES) if (!m.isBlocked()) out.add(m);
+        return out;
+    }
+
+    /**
+     * Применить блок-лист сервера к модулям: модуль запрещён, если запрещён его id (в нижнем регистре) или одна из
+     * его {@link Module#requiredFeatures()}. @return сколько модулей сейчас запрещено.
+     */
+    public static int applyBlocklist(java.util.function.Predicate<String> blocked) {
+        int n = 0;
+        for (Module m : MODULES) {
+            boolean b = blocked.test(milk.oculusvisuals.core.net.FeatureControl.normalize(m.id()));
+            for (String f : m.requiredFeatures()) b |= blocked.test(f);
+            m.setBlocked(b);
+            if (b) n++;
+        }
+        return n;
+    }
+
     public static List<Module> byCategory(ModuleCategory c) {
         List<Module> out = new ArrayList<>();
         for (Module m : MODULES) if (m.category() == c) out.add(m);
@@ -84,7 +106,7 @@ public final class ModuleRegistry {
 
     /** Нажатие клавиши: сначала биндинги модулей, затем обработчики включённых модулей. */
     public static void key(int key) {
-        for (Module m : MODULES) if (m.bind.isBound() && m.bind.get() == key) m.toggle();
+        for (Module m : MODULES) if (!m.isBlocked() && m.bind.isBound() && m.bind.get() == key) m.toggle();
         for (Module m : MODULES) {
             if (!m.isEnabled()) continue;
             try { if (m.onKey(key)) return; } catch (Exception e) { OculusVisuals.LOGGER.error("Модуль {}: onKey", m.id(), e); }

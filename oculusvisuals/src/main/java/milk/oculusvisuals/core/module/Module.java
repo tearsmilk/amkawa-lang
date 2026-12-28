@@ -24,7 +24,8 @@ public abstract class Module {
     private final String description;
     private final ModuleCategory category;
     private final List<Setting<?>> settings = new ArrayList<>();
-    private boolean enabled;
+    private boolean enabled;          // выбор игрока (он же уходит в профиль)
+    private boolean blocked;          // запрещён сервером (Feature Control) — до выхода с сервера
     public final KeybindSetting bind = new KeybindSetting("Клавиша", "Клавиша включения модуля", KeybindSetting.NONE);
     public final BooleanSetting hideInList = new BooleanSetting("Скрыть в списке", "Не показывать в списке модулей", false);
 
@@ -41,7 +42,34 @@ public abstract class Module {
     public String description() { return description; }
     public ModuleCategory category() { return category; }
     public List<Setting<?>> settings() { return settings; }
-    public boolean isEnabled() { return enabled; }
+    /** Работает ли модуль сейчас: включён игроком и не запрещён сервером. */
+    public boolean isEnabled() { return enabled && !blocked; }
+
+    /**
+     * Запрещён сервером (HolyWorld Feature Control): модуль не работает и полностью скрыт из меню, поиска, HUD,
+     * редактора HUD, списка модулей и биндов. Выбор игрока при этом не трогаем — после выхода с сервера всё как было.
+     */
+    public boolean isBlocked() { return blocked; }
+
+    /**
+     * Отдельные функции (не модули), запрет которых прячет и этот модуль — например «Видимость» существует только
+     * ради настройки «Показывать невидимых».
+     */
+    public List<String> requiredFeatures() { return List.of(); }
+
+    /** Применить запрет сервера; onEnable / onDisable вызываются, только если модуль включён игроком. */
+    public void setBlocked(boolean on) {
+        if (blocked == on) return;
+        boolean wasActive = isEnabled();
+        blocked = on;
+        boolean active = isEnabled();
+        if (wasActive == active) return;
+        try {
+            if (active) onEnable(); else onDisable();
+        } catch (Exception e) {
+            OculusVisuals.LOGGER.error("Модуль {}: ошибка при {}", id, active ? "включении" : "выключении", e);
+        }
+    }
 
     protected <S extends Setting<?>> S add(S s) {
         settings.add(s);
@@ -58,6 +86,9 @@ public abstract class Module {
     public void setEnabled(boolean on) {
         if (enabled == on) return;
         enabled = on;
+        // запрещённый сервером модуль только запоминает выбор (например, из загруженного профиля)
+        if (blocked) return;
+        if (on) milk.oculusvisuals.core.net.FeatureControl.get().noteUsed(id);
         try {
             if (on) onEnable(); else onDisable();
         } catch (Exception e) {
@@ -66,6 +97,7 @@ public abstract class Module {
     }
 
     public void toggle() {
+        if (blocked) return;
         setEnabled(!enabled);
         milk.oculusvisuals.core.hud.Notifications.moduleToggled(this);
         milk.oculusvisuals.modules.world.SoundsModule.moduleToggled(this, enabled);

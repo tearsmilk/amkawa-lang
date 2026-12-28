@@ -85,7 +85,7 @@ public class OculusMenuScreen extends Screen {
         MenuState.page = MenuState.Page.MODULES;
         MenuState.category = m.category();
         MenuState.section = MenuState.Section.of(m.category());
-        MenuState.selected = m;
+        MenuState.selected = m.isBlocked() ? null : m;
         return new OculusMenuScreen();
     }
 
@@ -148,7 +148,7 @@ public class OculusMenuScreen extends Screen {
         drawHeader(g, t);
         drawSidebar(g, t);
         switch (MenuState.page) {
-            case MODULES -> { if (MenuState.selected != null) drawModulePage(g, t); else drawGrid(g, t); }
+            case MODULES -> { MenuState.dropBlocked(); if (MenuState.selected != null) drawModulePage(g, t); else drawGrid(g, t); }
             case FRIENDS -> drawFriends(g, t);
             case PROFILES -> drawProfiles(g, t);
             case MUSIC -> music.draw(g, t, CX0, CY0, CX1 - CX0, CY1 - CY0);
@@ -328,10 +328,11 @@ public class OculusMenuScreen extends Screen {
         List<Module> out = new ArrayList<>();
         String q = search.text().trim().toLowerCase(Locale.ROOT);
         if (q.isEmpty()) {
-            for (Module m : ModuleRegistry.all()) if (MenuState.section.has(m.category())) out.add(m);
+            for (Module m : ModuleRegistry.visible()) if (MenuState.section.has(m.category())) out.add(m);
             return out;
         }
-        for (Module m : ModuleRegistry.all())
+        // запрещённые сервером модули не находятся и поиском (Feature Control)
+        for (Module m : ModuleRegistry.visible())
             if (m.displayName().toLowerCase(Locale.ROOT).contains(q) || m.id().toLowerCase(Locale.ROOT).contains(q) || m.title().toLowerCase(Locale.ROOT).contains(q)) out.add(m);
         return out;
     }
@@ -454,6 +455,8 @@ public class OculusMenuScreen extends Screen {
         Icons.draw(g, Icon.ARROW_RIGHT, cx + cw - 20 + 3 * hp, cy + ch - 18, 11, ColorUtil.withAlpha(t.text, Math.round(120 + 135 * hp)));
         ui.pop(g);
         hits.add(new Hit(cx, cy, cw, ch, b -> minecraft.gui.setScreen(new HudEditorScreen(this)), null, null, null));
+        // модуль «Тема» запрещён сервером (Feature Control) — его настроек здесь тоже нет
+        if (tm.isBlocked()) return;
 
         // стиль интерфейса
         int sy = cy + ch + 18;

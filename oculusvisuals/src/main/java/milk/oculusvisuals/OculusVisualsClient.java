@@ -80,12 +80,16 @@ public final class OculusVisualsClient implements ClientModInitializer {
             }
             return InteractionResult.PASS;
         });
+        // HolyWorld In-Game API «Feature Control»: сервер может запретить отдельные функции — они скрываются целиком
+        milk.oculusvisuals.core.net.FeatureNet.init();
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            milk.oculusvisuals.core.net.FeatureControl.get().onJoin();
             milk.oculusvisuals.core.util.ServerStats.reset();
             milk.oculusvisuals.core.fx.PostFx.resetBroken();
             ModuleRegistry.joinWorld();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            milk.oculusvisuals.core.net.FeatureControl.get().reset();
             Targets.reset();
             ParticleSystem.clear();
             ModuleRegistry.disconnect();
@@ -219,6 +223,7 @@ public final class OculusVisualsClient implements ClientModInitializer {
 
     private static void tick(Minecraft mc) {
         ConfigManager.tick();
+        milk.oculusvisuals.core.net.FeatureControl.get().tick();
         milk.oculusvisuals.music.MusicPlayer.tickIfStarted();
         milk.oculusvisuals.core.fx.TerrainPacks.tick();
         if (mc.level != null) {
@@ -234,7 +239,7 @@ public final class OculusVisualsClient implements ClientModInitializer {
             KeyBindModule keys = ModuleRegistry.get(KeyBindModule.class);
             while (menuKey.consumeClick()) mc.gui.setScreen(new OculusMenuScreen());
             Set<Integer> interesting = new HashSet<>();
-            for (var m : ModuleRegistry.all()) if (m.bind.isBound()) interesting.add(m.bind.get());
+            for (var m : ModuleRegistry.visible()) if (m.bind.isBound()) interesting.add(m.bind.get());
             interesting.addAll(keys.extraKeys());
             for (int key : interesting) {
                 boolean down = key <= -100 ? Keys.mouseDown(-100 - key) : InputConstants.isKeyDown(key);
