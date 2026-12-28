@@ -1,11 +1,11 @@
-[20:47:20] [Test worker/INFO]: Feature Control: проверено 1 функций, запрещено на сервере: 1
-[20:47:20] [Test worker/INFO]: Feature Control: проверено 1408 функций, запрещено на сервере: 0
-[20:47:20] [Test worker/INFO]: Feature Control: проверено 1358 функций, запрещено на сервере: 0
-[20:47:20] [Test worker/WARN]: Feature Control: ошибка NOT_FOUND — no method
-[20:47:20] [Test worker/INFO]: Feature Control: проверено 3 функций, запрещено на сервере: 2
-[20:47:20] [Test worker/INFO]: Feature Control: проверено 1 функций, запрещено на сервере: 0
-[20:47:20] [Test worker/INFO]: Feature Control: проверено 2 функций, запрещено на сервере: 0
-[20:47:20] [Test worker/WARN]: Feature Control: сервер не ответил за 5 с
-[20:47:20] [Test worker/WARN]: Feature Control: ошибка RATE_LIMITED
-[20:47:20] [Test worker/WARN]: Feature Control: сервер не ответил за 5 с
-[20:47:20] [Test worker/WARN]: Feature Control: 3 неудачных запросов подряд, больше не спрашиваем до переподключения
+[21:24:02] [Test worker/INFO]: Feature Control: проверено 1 функций, запрещено на сервере: 1
+[21:24:02] [Test worker/INFO]: Feature Control: проверено 1408 функций, запрещено на сервере: 0
+[21:24:02] [Test worker/INFO]: Feature Control: проверено 1358 функций, запрещено на сервере: 0
+[21:24:02] [Test worker/WARN]: Feature Control: ошибка NOT_FOUND — no method
+[21:24:02] [Test worker/INFO]: Feature Control: проверено 3 функций, запрещено на сервере: 2
+[21:24:02] [Test worker/INFO]: Feature Control: проверено 1 функций, запрещено на сервере: 0
+[21:24:02] [Test worker/INFO]: Feature Control: проверено 2 функций, запрещено на сервере: 0
+[21:24:02] [Test worker/WARN]: Feature Control: сервер не ответил за 5 с
+[21:24:02] [Test worker/WARN]: Feature Control: ошибка RATE_LIMITED
+[21:24:02] [Test worker/WARN]: Feature Control: сервер не ответил за 5 с
+[21:24:02] [Test worker/WARN]: Feature Control: 3 неудачных запросов подряд, больше не спрашиваем до переподключения
