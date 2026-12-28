@@ -14,8 +14,13 @@ import milk.oculusvisuals.core.theme.Theme;
 import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.core.util.ColorUtil;
 import milk.oculusvisuals.holyworld.HwClient;
+import milk.oculusvisuals.holyworld.HwParse;
+import milk.oculusvisuals.holyworld.ModeDetector;
+import milk.oculusvisuals.holyworld.Prime;
 import milk.oculusvisuals.holyworld.HwModel.Candidate;
 import milk.oculusvisuals.holyworld.HwModel.Event;
+import milk.oculusvisuals.holyworld.HwModel.PrimeEvent;
+import milk.oculusvisuals.holyworld.HwModel.Scheduled;
 import milk.oculusvisuals.holyworld.HwModel.Trade;
 import milk.oculusvisuals.holyworld.HwModel.Voting;
 import milk.oculusvisuals.holyworld.Rarity;
@@ -31,6 +36,7 @@ import net.minecraft.world.scores.Scoreboard;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -41,23 +47,42 @@ import java.util.Set;
  * HolyWorld: курс монет со спарклайном, события и голосования на текущем сервере — по публичному API
  * api.holyworld.me (только GET, без авторизации). Текущий сервер определяется по скорборду / табу / названию
  * сервера, иначе берётся из настройки. Видна только на HolyWorld; в редакторе HUD — с примерными данными.
+ * Режим Prime (/v2/prime/*): курс монет Prime, события, идущие сейчас, и расписание с обратным отсчётом; «Авто»
+ * выбирает Lite / Prime по серверу (holyworld/ModeDetector).
  */
 public class HolyWorldModule extends HudModule {
     private static final String AUTO = "Авто", PICKED = "Выбранный", ALL = "Все серверы";
     private static final String NONE = "Не выбран";
+    private static final String KIND_AUTO = "Авто", KIND_LITE = "Lite", KIND_PRIME = "Prime";
     private static final int W = 156;
 
-    private final SelectSetting mode = add(new SelectSetting("Сервер", "Авто — по скорборду и табу, иначе выбранный ниже; «Все серверы» — сводка событий", AUTO, AUTO, PICKED, ALL));
+    private final SelectSetting kind = add(new SelectSetting("Режим", "Lite или Prime; «Авто» — по адресу, скорборду и табу сервера", KIND_AUTO, KIND_AUTO, KIND_LITE, KIND_PRIME)
+            .onChange(v -> refresh()));
+    private final SelectSetting mode = add(new SelectSetting("Сервер", "Авто — по скорборду и табу, иначе выбранный ниже; «Все серверы» — сводка событий", AUTO, AUTO, PICKED, ALL)
+            .visibleWhen(() -> !kind.is(KIND_PRIME)));
     private final SelectSetting picked = add(new SelectSetting("Выбранный сервер", "Список приходит из API HolyWorld; в режиме «Авто» — запасной вариант", NONE, NONE)
-            .dynamic().onChange(v -> refresh()));
+            .dynamic().onChange(v -> refresh()).visibleWhen(() -> !kind.is(KIND_PRIME)));
     private final BooleanSetting showCoins = add(new BooleanSetting("Курс монет", "Последняя сделка обмена, изменение и график", true));
     private final BooleanSetting sparkline = add(new BooleanSetting("График курса", "Мини-график по последним " + HwClient.TRADES_LIMIT + " сделкам", true).visibleWhen(showCoins::on));
-    private final BooleanSetting showEvents = add(new BooleanSetting("События", "Активные события на сервере", true));
-    private final BooleanSetting showVotings = add(new BooleanSetting("Голосования", "Кандидаты и голоса", true));
+    private final BooleanSetting showEvents = add(new BooleanSetting("События", "Активные события на сервере (Lite)", true).visibleWhen(() -> !kind.is(KIND_PRIME)));
+    private final BooleanSetting showVotings = add(new BooleanSetting("Голосования", "Кандидаты и голоса (Lite)", true).visibleWhen(() -> !kind.is(KIND_PRIME)));
+    private final BooleanSetting showCurrent = add(new BooleanSetting("Сейчас идёт", "Prime: события, которые идут прямо сейчас, — сервер, статус, сколько идёт", true)
+            .visibleWhen(() -> !kind.is(KIND_LITE)));
+    private final BooleanSetting showSchedule = add(new BooleanSetting("Расписание", "Prime: ближайшие запуски событий с обратным отсчётом", true)
+            .visibleWhen(() -> !kind.is(KIND_LITE)));
+    private final NumberSetting scheduleRows = add(new NumberSetting("Строк расписания", "", 6, 1, 10, 1, "")
+            .visibleWhen(() -> !kind.is(KIND_LITE) && showSchedule.on()));
     private final NumberSetting dataEvery = add(new NumberSetting("Обновление событий", "Как часто спрашивать события и голосования", 30, 15, 300, 5, " с"));
     private final NumberSetting coinsEvery = add(new NumberSetting("Обновление курса", "", 15, 10, 300, 5, " с").visibleWhen(showCoins::on));
+    private final NumberSetting scheduleEvery = add(new NumberSetting("Обновление расписания", "Prime: как часто спрашивать расписание; отсчёт идёт локально каждую секунду", 60, 30, 600, 10, " с")
+            .visibleWhen(() -> !kind.is(KIND_LITE)));
     private final BooleanSetting onlyHolyWorld = add(new BooleanSetting("Только на HolyWorld", "Показывать панель, только когда адрес сервера содержит holyworld", true));
-    private final BooleanSetting notifyEvents = add(new BooleanSetting("Уведомлять о событиях", "Уведомление, когда на вашем сервере начинается новое событие", false));
+    private final BooleanSetting notifyEvents = add(new BooleanSetting("Уведомлять о событиях", "Уведомление, когда на вашем сервере начинается новое событие", false)
+            .visibleWhen(() -> !kind.is(KIND_PRIME)));
+    private final BooleanSetting notifyPrime = add(new BooleanSetting("Уведомлять о Prime-событиях", "За несколько минут до события из расписания и при его старте", false)
+            .visibleWhen(() -> !kind.is(KIND_LITE)));
+    private final NumberSetting notifyBefore = add(new NumberSetting("Предупреждать за", "", 5, 1, 60, 1, " мин")
+            .visibleWhen(() -> !kind.is(KIND_LITE) && notifyPrime.on()));
     private final BooleanSetting background = add(new BooleanSetting("Фон", "", true));
     private final ColorSetting bgColor = add(new ColorSetting("Цвет фона", "Тёмно-серый по умолчанию; прозрачность — ползунком альфы", 0xE61C1C20, true).visibleWhen(background::on));
     private final BooleanSetting outline = add(new BooleanSetting("Обводка", "", true).visibleWhen(background::on));
@@ -70,9 +95,15 @@ public class HolyWorldModule extends HudModule {
     private int detectTimer;
     private final Set<String> knownEvents = new HashSet<>();
     private boolean eventsSeeded;
+    private volatile ModeDetector.Kind detectedKind;      // режим, найденный «Авто» (держится, пока не найдётся другой)
+    private final Set<String> primeKnown = new HashSet<>();       // uuid текущих событий Prime, о которых уже знаем
+    private boolean primeSeeded;
+    private final Set<String> primeNotified = new HashSet<>();    // «pre:id:время» / «start:id:время» — уже уведомили
+    private final Map<String, Long> primeStartedAt = new HashMap<>(); // ключ события → когда уведомили о старте
+    private int primeNotifyTimer;
 
     public HolyWorldModule() {
-        super("HolyWorld", "HolyWorld", "Курс монет, события и голосования HolyWorld по публичному API", 0.012, 0.3);
+        super("HolyWorld", "HolyWorld", "Курс монет, события, голосования и расписание Prime — по публичному API HolyWorld", 0.012, 0.3);
     }
 
     @Override public boolean holyWorld() { return true; }
@@ -83,8 +114,21 @@ public class HolyWorldModule extends HudModule {
 
     @Override public void onDisconnect() {
         detected = null;
+        detectedKind = null;
         currentServer = null;
         synchronized (knownEvents) { knownEvents.clear(); eventsSeeded = false; }
+        resetPrimeNotify();
+    }
+
+    private void resetPrimeNotify() {
+        synchronized (primeKnown) { primeKnown.clear(); primeSeeded = false; primeNotified.clear(); primeStartedAt.clear(); }
+    }
+
+    /** Режим, в котором сейчас работает панель: из настройки или найденный «Авто» (по умолчанию — Lite). */
+    private boolean prime() {
+        if (kind.is(KIND_PRIME)) return true;
+        if (kind.is(KIND_LITE)) return false;
+        return detectedKind == ModeDetector.Kind.PRIME;
     }
 
     @Override public void onJoinWorld() { api.refreshSoon(); }
@@ -102,8 +146,17 @@ public class HolyWorldModule extends HudModule {
     public void onTick() {
         boolean active = shouldShow() && mc().level != null;
         long now = System.currentTimeMillis();
-        api.poll(now, active && (showEvents.on() || mode.is(ALL) || notifyEvents.on()), active && showVotings.on() && !mode.is(ALL),
-                active && showCoins.on(), dataEvery.getInt() * 1000L, coinsEvery.getInt() * 1000L, this::onEventsFetched);
+        boolean prime = prime();
+        if (!prime) {
+            api.poll(now, active && (showEvents.on() || mode.is(ALL) || notifyEvents.on()), active && showVotings.on() && !mode.is(ALL),
+                    active && showCoins.on(), dataEvery.getInt() * 1000L, coinsEvery.getInt() * 1000L, this::onEventsFetched);
+        } else {
+            if (kind.is(KIND_AUTO)) api.pollServers(now);             // чтобы «Авто» узнало Lite-сервер, если перейдём на него
+            api.pollPrime(now, active && showCoins.on(), active && (showCurrent.on() || notifyPrime.on()),
+                    active && (showSchedule.on() || notifyPrime.on()), coinsEvery.getInt() * 1000L, dataEvery.getInt() * 1000L,
+                    scheduleEvery.getInt() * 1000L, this::onPrimeCurrent);
+            if (active && --primeNotifyTimer <= 0) { primeNotifyTimer = 20; primeTimetableNotify(now); }  // раз в секунду
+        }
         Map<String, String> servers = api.servers();
         if (servers != null && servers != optionsFor) {
             optionsFor = servers;
@@ -114,9 +167,16 @@ public class HolyWorldModule extends HudModule {
         }
         if (--detectTimer <= 0) {
             detectTimer = 40;                                                      // раз в 2 с
-            if (servers != null && mc().level != null) {
-                String d = ServerMatcher.match(servers, gatherTexts());
+            if (mc().level != null) {
+                List<String> texts = gatherTexts();
+                String d = servers == null ? null : ServerMatcher.match(servers, texts);
                 if (d != null) detected = d;
+                var sd = mc().getCurrentServer();
+                ModeDetector.Kind k = ModeDetector.detect(sd == null ? null : sd.ip, d, texts);
+                if (k != null && k != detectedKind) {
+                    detectedKind = k;
+                    if (kind.is(KIND_AUTO)) { api.refreshSoon(); resetPrimeNotify(); }
+                }
             }
             String id = mode.is(AUTO) ? (detected != null ? detected : pickedId()) : mode.is(PICKED) ? pickedId() : detected;
             if (id != null && !id.equals(currentServer)) synchronized (knownEvents) { knownEvents.clear(); eventsSeeded = false; }
@@ -138,6 +198,52 @@ public class HolyWorldModule extends HudModule {
         for (Event e : fresh) {
             String r = Rarity.label(e.rare());
             Notifications.push("HolyWorld", "Началось событие: " + e.name() + (r.isEmpty() ? "" : " (" + r + ")"), Notifications.Type.INFO, 5000);
+        }
+    }
+
+    /** Новые события Prime, идущие сейчас → уведомление о старте (первый ответ только запоминается). Сетевой поток. */
+    private void onPrimeCurrent(List<PrimeEvent> list) {
+        List<PrimeEvent> fresh = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        synchronized (primeKnown) {
+            for (PrimeEvent e : list) {
+                if (!primeKnown.add(e.uuid()) || !primeSeeded) continue;
+                // о старте этого события уже сказало расписание — второй раз не нужно
+                Long told = primeStartedAt.get(Prime.key(e.template()));
+                if (told != null && now - told < 10 * 60_000L) continue;
+                primeStartedAt.put(Prime.key(e.template()), now);
+                fresh.add(e);
+            }
+            primeSeeded = true;
+        }
+        if (!notifyPrime.on() || !isEnabled() || !shouldShow() || !prime()) return;
+        for (PrimeEvent e : fresh) {
+            Notifications.push("HolyWorld Prime", "Началось: " + Prime.name(e.template()) + (e.server().isEmpty() ? "" : " · " + e.server()),
+                    Notifications.Type.INFO, 5000);
+        }
+    }
+
+    /** Раз в секунду по расписанию (без запросов): «через N мин» и «началось». */
+    private void primeTimetableNotify(long now) {
+        if (!notifyPrime.on()) return;
+        long before = notifyBefore.getInt() * 60_000L;
+        for (Scheduled s : Prime.upcoming(api.primeTimetable(), now)) {
+            long left = s.time() - now;
+            String name = Prime.name(s.id());
+            synchronized (primeKnown) {
+                if (left > 0 && left <= before && primeNotified.add("pre:" + s.id() + ":" + s.time())) {
+                    long min = Math.max(1, (left + 59_999) / 60_000);
+                    Notifications.push("HolyWorld Prime", name + " — через " + min + " мин", Notifications.Type.INFO, 5000);
+                }
+                // старт: только если застали момент (не позже минуты), чтобы не сыпать уведомления о прошедшем при входе
+                if (left <= 0 && left > -60_000 && primeNotified.add("start:" + s.id() + ":" + s.time())) {
+                    Long told = primeStartedAt.get(Prime.key(s.id()));
+                    if (told == null || now - told >= 10 * 60_000L) {
+                        primeStartedAt.put(Prime.key(s.id()), now);
+                        Notifications.push("HolyWorld Prime", "Началось: " + name, Notifications.Type.INFO, 5000);
+                    }
+                }
+            }
         }
     }
 
@@ -210,7 +316,7 @@ public class HolyWorldModule extends HudModule {
         float off = x() + W / 2f < sw / 2f ? -(x() + W + 8) : (sw - x() + 8);
         g.pose().pushMatrix();
         g.pose().translate(off * hide, 0);
-        try { drawPanel(g, editor); } finally { g.pose().popMatrix(); }
+        try { if (prime()) drawPrime(g, editor); else drawPanel(g, editor); } finally { g.pose().popMatrix(); }
     }
 
     private final milk.oculusvisuals.core.util.Anim tabHide = new milk.oculusvisuals.core.util.Anim(0, 12f);
@@ -235,11 +341,7 @@ public class HolyWorldModule extends HudModule {
         boolean draw = false;
         // два прохода: сначала меряем высоту (draw = false), потом рисуем на фоне нужного размера
         for (int pass = 0; pass < 2; pass++) {
-            if (draw) { setSize(W, h); if (background.on()) {
-                milk.oculusvisuals.core.render.Gfx.shadow(g, 0, 2, W, h, 8, 8, 0x55000000);
-                milk.oculusvisuals.core.render.Gfx.rect(g, 0, 0, W, h, 8, bgColor.get());
-                if (outline.on()) milk.oculusvisuals.core.render.Gfx.outline(g, 0, 0, W, h, 8, 1f, outlineColor.get());
-            } }
+            if (draw) frame(g, h);
             int y = 5;
             String title = mode.is(ALL) ? "Все серверы" : server == null ? (sample ? "ДуоЛайт #17" : "сервер не определён")
                     : sample ? "ДуоЛайт #17" : serverName(server);
@@ -266,6 +368,108 @@ public class HolyWorldModule extends HudModule {
             h = y + 3;
             draw = true;
         }
+    }
+
+    /** Фон панели нужной высоты: тень, тёмная подложка и обводка из настроек. */
+    private void frame(GuiGraphicsExtractor g, int h) {
+        setSize(W, h);
+        if (!background.on()) return;
+        Gfx.shadow(g, 0, 2, W, h, 8, 8, 0x55000000);
+        Gfx.rect(g, 0, 0, W, h, 8, bgColor.get());
+        if (outline.on()) Gfx.outline(g, 0, 0, W, h, 8, 1f, outlineColor.get());
+    }
+
+    // ------------------------------------------------------------------------------------------------ Prime
+
+    private void drawPrime(GuiGraphicsExtractor g, boolean editor) {
+        Theme t = ThemeManager.current();
+        long now = System.currentTimeMillis();
+        List<Trade> trades = HwParse.withoutOutliers(api.primeTrades());
+        List<PrimeEvent> current = api.primeCurrent();
+        Map<String, Long> timetable = api.primeTimetable();
+        boolean sample = editor && trades == null && current == null && timetable == null;
+        if (sample) {
+            trades = samplePrimeTrades();
+            current = List.of(new PrimeEvent("s1", "Prime #1", "events", "bosses", "RUNNING", now - 15 * 60_000L, now - 12 * 60_000L - 30_000L));
+            timetable = Map.of("pandora_box", now + 45_000L, "golden_bob", now + 2 * 3_600_000L + 15 * 60_000L,
+                    "ancient_city", now + 26 * 60_000L, "test_chamber", now + 5 * 3_600_000L, "new_year", now + 9 * 3_600_000L + 30 * 60_000L);
+        }
+        int h = 0;
+        boolean draw = false;
+        for (int pass = 0; pass < 2; pass++) {
+            if (draw) frame(g, h);
+            int y = 5;
+            if (draw) {
+                Render2D.text(g, "HolyWorld", 6, y, t.text);
+                Render2D.circle(g, W - 8, y + 4, 2, api.primeAnyFailed() && !sample ? t.danger : t.success);
+                Render2D.textRight(g, kind.is(KIND_AUTO) ? "Prime · авто" : "Prime", W - 14, y, t.textMuted, false);
+            }
+            y += 12;
+            if (!sample && api.primeOffline()) {
+                if (draw) Render2D.text(g, "нет связи с API", 6, y, t.danger);
+                y += 12;
+            }
+            if (showCoins.on() && trades != null && !trades.isEmpty()) y = coins(g, t, trades, y, draw, sample);
+            if (showCurrent.on() && current != null) y = primeCurrentSection(g, t, current, now, y, draw);
+            if (showSchedule.on() && timetable != null) y = scheduleSection(g, t, Prime.upcoming(timetable, now), now, y, draw);
+            h = y + 3;
+            draw = true;
+        }
+    }
+
+    private int primeCurrentSection(GuiGraphicsExtractor g, Theme t, List<PrimeEvent> list, long now, int y, boolean draw) {
+        y = separator(g, t, y, draw);
+        if (draw) {
+            Render2D.text(g, "Сейчас идёт", 6, y, t.textMuted);
+            if (!list.isEmpty()) Render2D.textRight(g, String.valueOf(list.size()), W - 6, y, t.textMuted, false);
+        }
+        y += 11;
+        if (list.isEmpty()) {
+            if (draw) Render2D.text(g, "сейчас ничего не идёт", 6, y, ColorUtil.withAlpha(t.textMuted, 0.8f));
+            return y + 11;
+        }
+        int shown = 0;
+        for (PrimeEvent e : list) {
+            if (shown++ == 4) {
+                if (draw) Render2D.text(g, "и ещё " + (list.size() - 4), 6, y, t.textMuted);
+                y += 11;
+                break;
+            }
+            if (draw) {
+                int c = e.running() ? t.success : 0xFFE0A93A;
+                String st = Prime.state(e, now);
+                int sw = Render2D.width(st);
+                Render2D.circle(g, 8, y + 4, 2, c);
+                Render2D.text(g, Render2D.trim(Prime.name(e.template()), W - 24 - sw), 13, y, t.text);
+                Render2D.textRight(g, st, W - 6, y, e.running() ? t.success : t.textMuted, false);
+                if (!e.server().isEmpty()) Render2D.text(g, Render2D.trim(e.server(), W - 19), 13, y + 10, t.textMuted);
+            }
+            y += e.server().isEmpty() ? 12 : 22;
+        }
+        return y;
+    }
+
+    private int scheduleSection(GuiGraphicsExtractor g, Theme t, List<Scheduled> list, long now, int y, boolean draw) {
+        y = separator(g, t, y, draw);
+        if (draw) Render2D.text(g, "Расписание", 6, y, t.textMuted);
+        y += 11;
+        if (list.isEmpty()) {
+            if (draw) Render2D.text(g, "нет ближайших событий", 6, y, ColorUtil.withAlpha(t.textMuted, 0.8f));
+            return y + 11;
+        }
+        long soon = Math.max(10 * 60_000L, notifyBefore.getInt() * 60_000L);
+        for (Scheduled s : list.subList(0, Math.min(scheduleRows.getInt(), list.size()))) {
+            if (draw) {
+                long left = s.time() - now;
+                String cd = Prime.countdown(left);
+                int cw = Render2D.width(cd);
+                int col = left <= 0 ? t.success : left <= soon ? t.accent : t.textMuted;
+                Render2D.text(g, Render2D.trim(Prime.name(s.id()), W - 16 - cw), 6, y, t.text);
+                Render2D.textRight(g, cd, W - 6, y, col, false);
+            }
+            y += 11;
+        }
+        return y + 1;
     }
 
     private int separator(GuiGraphicsExtractor g, Theme t, int y, boolean draw) {
@@ -440,6 +644,13 @@ public class HolyWorldModule extends HudModule {
         if (s < 3600) return s / 60 + " мин назад";
         if (s < 86400) return s / 3600 + " ч назад";
         return s / 86400 + " д назад";
+    }
+
+    private static List<Trade> samplePrimeTrades() {
+        List<Trade> l = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < 30; i++) l.add(new Trade(12_000 + 600 * Math.sin(i / 3.0) + i * 15, now - (30 - i) * 60_000L));
+        return l;
     }
 
     private static List<Trade> sampleTrades() {
