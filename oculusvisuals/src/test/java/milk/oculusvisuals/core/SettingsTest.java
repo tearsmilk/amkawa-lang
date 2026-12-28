@@ -142,4 +142,23 @@ class SettingsTest {
         dep.set(2.0);
         assertEquals(1, changes[0]);
     }
+
+    @Test
+    void dynamicSelectKeepsSavedValueUntilListArrives() {
+        SelectSetting s = new SelectSetting("Сервер", "", "Не выбран", "Не выбран").dynamic();
+        s.load(JsonParser.parseString("\"ДуоЛайт #17 (LITE_ANARCHY_17)\""));
+        assertEquals("ДуоЛайт #17 (LITE_ANARCHY_17)", s.get(), "сохранённое значение принято до загрузки списка");
+        assertEquals(List.of("Не выбран", "ДуоЛайт #17 (LITE_ANARCHY_17)"), s.options());
+        s.setOptions(List.of("СолоЛайт #1 (LITE_ANARCHY_1)", "ДуоЛайт #17 (LITE_ANARCHY_17)", ""));
+        assertEquals(List.of("Не выбран", "СолоЛайт #1 (LITE_ANARCHY_1)", "ДуоЛайт #17 (LITE_ANARCHY_17)"), s.options());
+        assertEquals(2, s.index());
+        s.next();
+        assertEquals("Не выбран", s.get());
+        s.set("");
+        assertEquals("Не выбран", s.get(), "пустое значение не принимается");
+        SelectSetting fixed = new SelectSetting("x", "", "А", "А", "Б");
+        assertThrows(IllegalStateException.class, () -> fixed.setOptions(List.of("В")));
+        fixed.set("В");
+        assertEquals("А", fixed.get(), "у обычного списка чужие значения по-прежнему отвергаются");
+    }
 }
