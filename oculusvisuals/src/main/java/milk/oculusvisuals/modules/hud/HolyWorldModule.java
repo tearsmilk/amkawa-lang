@@ -75,6 +75,8 @@ public class HolyWorldModule extends HudModule {
         super("HolyWorld", "HolyWorld", "Курс монет, события и голосования HolyWorld по публичному API", 0.012, 0.3);
     }
 
+    @Override public boolean holyWorld() { return true; }
+
     private void refresh() { api.refreshSoon(); ConfigManager.markDirty(); }
 
     @Override public void onEnable() { api.refreshSoon(); }

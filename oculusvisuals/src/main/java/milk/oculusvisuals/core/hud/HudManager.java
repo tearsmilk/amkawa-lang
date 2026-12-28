@@ -14,6 +14,8 @@ public final class HudManager {
         Minecraft mc = Minecraft.getInstance();
         if (mc.gui.hud.isHidden() || mc.player == null) return;
         if (mc.gui.screen() instanceof HudEditorScreen) return; // редактор рисует сам
+        // за главным меню HUD мода не нужен: сквозь стекло окна он просвечивал резким пятном (панель HolyWorld и т. п.)
+        if (mc.gui.screen() instanceof milk.oculusvisuals.menu.OculusMenuScreen) return;
         float partial = delta.getGameTimeDeltaPartialTick(false);
         for (HudModule m : ModuleRegistry.hudModules()) {
             if (!m.isEnabled()) continue;

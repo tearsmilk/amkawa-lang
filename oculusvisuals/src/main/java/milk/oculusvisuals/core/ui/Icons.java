@@ -16,7 +16,8 @@ public final class Icons {
         HOME, SPARKLES, PARTICLES, NOTE, GRID, LAYERS, MONITOR, GEAR, SEARCH, HEART, HEART_FILL,
         PLAY, PAUSE, NEXT, PREV, SHUFFLE, REPEAT, REPEAT_ONE, VOLUME, VOLUME_LOW, VOLUME_MUTE,
         PLUS, MINUS, MORE, CLOSE, SQUARE, USER, USERS, FOLDER, PENCIL, EYE, LINK,
-        ARROW_RIGHT, ARROW_LEFT, CHEVRON_DOWN, CHEVRON_RIGHT, CHEVRON_LEFT, CHECK, RESET, SUN, DROP, TRASH, DOWNLOAD, KEY, RADIO
+        ARROW_RIGHT, ARROW_LEFT, CHEVRON_DOWN, CHEVRON_RIGHT, CHEVRON_LEFT, CHECK, RESET, SUN, DROP, TRASH, DOWNLOAD, KEY, RADIO,
+        CLOUD, CROWN
     }
 
     /** Значок по центру (cx, cy) размером size (сторона сетки 16), толщина линии по умолчанию. */
@@ -183,6 +184,24 @@ public final class Icons {
                         float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
                         line(cs * 5.4f, sn * 5.4f, cs * 7f, sn * 7f);
                     }
+                }
+                case CLOUD -> {
+                    // солнце выглядывает из-за облака справа сверху
+                    ring(2.6f, -3f, 2.3f);
+                    for (int i = 0; i < 4; i++) {
+                        double a = Math.toRadians(-135 + i * 45);
+                        float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
+                        line(2.6f + cs * 4.4f, -3f + sn * 4.4f, 2.6f + cs * 5.8f, -3f + sn * 5.8f);
+                    }
+                    disc(-3.2f, 2.2f, 3.2f);
+                    disc(1f, 1.2f, 3.6f);
+                    disc(4.2f, 3.6f, 2.2f);
+                    fill(-6.4f, 2.6f, 12.8f, 3.2f, 1.6f);
+                }
+                case CROWN -> {
+                    path(-6.6f, 4f, -6.6f, -3.4f, -3.2f, 0f, 0f, -5.8f, 3.2f, 0f, 6.6f, -3.4f, 6.6f, 4f, -6.6f, 4f);
+                    line(-6.2f, 6.6f, 6.2f, 6.6f);
+                    disc(-6.6f, -4.2f, 1.3f); disc(0f, -6.6f, 1.3f); disc(6.6f, -4.2f, 1.3f);
                 }
                 case DROP -> { disc(0f, 2.2f, 4.8f); tri(0f, -7f, -4.3f, 0.6f, 4.3f, 0.6f, 0.4f); }
                 case TRASH -> {

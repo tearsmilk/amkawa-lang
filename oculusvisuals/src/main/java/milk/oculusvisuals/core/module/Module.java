@@ -43,7 +43,17 @@ public abstract class Module {
     public ModuleCategory category() { return category; }
     public List<Setting<?>> settings() { return settings; }
     /** Работает ли модуль сейчас: включён игроком и не запрещён сервером. */
-    public boolean isEnabled() { return enabled && !blocked; }
+    public boolean isEnabled() { return (enabled || alwaysOn()) && !blocked; }
+
+    /**
+     * Служебный модуль, который нельзя выключить (например, тема интерфейса): переключателя у него нет, бинд и
+     * старый профиль с {@code enabled: false} его не выключают. Иначе выключенная «Тема» молча ломала меню:
+     * размытие пропадало, а выбор стиля и акцента не применялся.
+     */
+    public boolean alwaysOn() { return false; }
+
+    /** Модуль относится к HolyWorld — в меню он в своём разделе «HolyWorld», а не в общей категории. */
+    public boolean holyWorld() { return false; }
 
     /**
      * Запрещён сервером (HolyWorld Feature Control): модуль не работает и полностью скрыт из меню, поиска, HUD,
@@ -84,6 +94,7 @@ public abstract class Module {
     }
 
     public void setEnabled(boolean on) {
+        if (alwaysOn()) on = true;
         if (enabled == on) return;
         enabled = on;
         // запрещённый сервером модуль только запоминает выбор (например, из загруженного профиля)
@@ -97,7 +108,7 @@ public abstract class Module {
     }
 
     public void toggle() {
-        if (blocked) return;
+        if (blocked || alwaysOn()) return;
         setEnabled(!enabled);
         milk.oculusvisuals.core.hud.Notifications.moduleToggled(this);
         milk.oculusvisuals.modules.world.SoundsModule.moduleToggled(this, enabled);

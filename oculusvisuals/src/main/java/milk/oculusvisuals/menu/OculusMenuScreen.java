@@ -83,8 +83,7 @@ public class OculusMenuScreen extends Screen {
 
     public static OculusMenuScreen forModule(Module m) {
         MenuState.page = MenuState.Page.MODULES;
-        MenuState.category = m.category();
-        MenuState.section = MenuState.Section.of(m.category());
+        MenuState.section = MenuState.Section.of(m);
         MenuState.selected = m.isBlocked() ? null : m;
         return new OculusMenuScreen();
     }
@@ -117,7 +116,8 @@ public class OculusMenuScreen extends Screen {
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float partial) {
         ThemeModule theme = ModuleRegistry.get(ThemeModule.class);
-        if (theme.blur() && minecraft.level != null) g.blurBeforeThisStratum();
+        theme.syncBlur();
+        if (theme.blur() && minecraft.level != null && minecraft.options.getMenuBackgroundBlurriness() >= 1) g.blurBeforeThisStratum();
     }
 
     @Override
@@ -148,7 +148,12 @@ public class OculusMenuScreen extends Screen {
         drawHeader(g, t);
         drawSidebar(g, t);
         switch (MenuState.page) {
-            case MODULES -> { MenuState.dropBlocked(); if (MenuState.selected != null) drawModulePage(g, t); else drawGrid(g, t); }
+            case MODULES -> {
+                MenuState.dropBlocked();
+                if (MenuState.selected != null) drawModulePage(g, t);
+                else if (MenuState.section == MenuState.Section.HOME && search.e.isEmpty()) drawHome(g, t);
+                else drawGrid(g, t);
+            }
             case FRIENDS -> drawFriends(g, t);
             case PROFILES -> drawProfiles(g, t);
             case MUSIC -> music.draw(g, t, CX0, CY0, CX1 - CX0, CY1 - CY0);
@@ -282,21 +287,18 @@ public class OculusMenuScreen extends Screen {
             Gfx.popAlpha();
         }
         pillSeen = false;
-        for (MenuState.Section sec : MenuState.Section.values()) {
-            boolean sel = MenuState.page == MenuState.Page.MODULES && MenuState.section == sec;
-            y = sideItem(g, t, "s" + sec.name(), sec.icon, sec.title, x, y, w, ih, sel, () -> {
-                MenuState.page = MenuState.Page.MODULES;
-                if (MenuState.section != sec || MenuState.selected != null) { MenuState.section = sec; MenuState.selected = null; search.e.clear(); listScroll.snap(0); }
-            });
-            if (sec == MenuState.Section.VISUALS)
-                y = sideItem(g, t, "smusic", Icon.NOTE, "Музыка", x, y, w, ih, MenuState.page == MenuState.Page.MUSIC, () -> MenuState.page = MenuState.Page.MUSIC);
-        }
+        // разделы с модулями — карточками на главной; здесь только «Главная» и «Настройки».
+        // «Главная» подсвечена и внутри раздела, открытого с главной, и на странице «Музыка».
+        boolean settings = MenuState.page == MenuState.Page.MODULES && MenuState.section == MenuState.Section.SETTINGS;
+        boolean home = MenuState.page == MenuState.Page.MUSIC || (MenuState.page == MenuState.Page.MODULES && !settings);
+        y = sideItem(g, t, "sHOME", Icon.HOME, "Главная", x, y, w, ih, home, this::goHome);
+        y = sideItem(g, t, "sSETTINGS", Icon.GEAR, "Настройки", x, y, w, ih, settings, () -> openSection(MenuState.Section.SETTINGS));
         y += 10;
         ui.divider(g, t, x + 8, y, w - 16);
         y += 10;
         y = sideItem(g, t, "sfriends", Icon.USERS, "Друзья", x, y, w, 32, MenuState.page == MenuState.Page.FRIENDS, () -> MenuState.page = MenuState.Page.FRIENDS);
         y = sideItem(g, t, "sprof", Icon.FOLDER, "Профили", x, y, w, 32, MenuState.page == MenuState.Page.PROFILES, () -> MenuState.page = MenuState.Page.PROFILES);
-        sideItem(g, t, "shud", Icon.PENCIL, "Редактор HUD", x, y, w, 32, false, () -> minecraft.gui.setScreen(new HudEditorScreen(this)));
+        sideItem(g, t, "shud", Icon.PENCIL, "Редактор HUD", x, y, w, 32, false, this::openHudEditor);
         if (pillSeen) {
             if (pillY.target() < 0) { pillY.snap(pillTargetY); pillH.snap(pillTargetH); }
             pillY.to(pillTargetY);
@@ -304,6 +306,32 @@ public class OculusMenuScreen extends Screen {
             pillA.to(1f);
         } else pillA.to(0f);
     }
+
+    /** На главную: карточки разделов, поиск сброшен. */
+    private void goHome() {
+        MenuState.page = MenuState.Page.MODULES;
+        MenuState.section = MenuState.Section.HOME;
+        MenuState.selected = null;
+        search.e.clear();
+        listScroll.snap(0);
+    }
+
+    /** Открыть раздел со списком модулей (с главной или из бокового меню). */
+    private void openSection(MenuState.Section sec) {
+        MenuState.page = MenuState.Page.MODULES;
+        if (MenuState.section != sec || MenuState.selected != null) listScroll.snap(0);
+        MenuState.section = sec;
+        MenuState.selected = null;
+        search.e.clear();
+    }
+
+    private void openModule(Module m) {
+        MenuState.page = MenuState.Page.MODULES;
+        MenuState.selected = m;
+        settingsScroll.snap(0);
+    }
+
+    private void openHudEditor() { minecraft.gui.setScreen(new HudEditorScreen(this)); }
 
     private int sideItem(GuiGraphicsExtractor g, Theme t, String id, Icon icon, String label, int x, int y, int w, int h, boolean sel, Runnable action) {
         float hv = ui.hover(id, x, y, w, h), pr = ui.press(id, x, y, w, h);
@@ -328,8 +356,7 @@ public class OculusMenuScreen extends Screen {
         List<Module> out = new ArrayList<>();
         String q = search.text().trim().toLowerCase(Locale.ROOT);
         if (q.isEmpty()) {
-            for (Module m : ModuleRegistry.visible()) if (MenuState.section.has(m.category())) out.add(m);
-            return out;
+            return MenuState.section.modules();
         }
         // запрещённые сервером модули не находятся и поиском (Feature Control)
         for (Module m : ModuleRegistry.visible())
@@ -341,23 +368,13 @@ public class OculusMenuScreen extends Screen {
     // --- модули: панель-список карточек + правая панель «Стиль интерфейса» -------------------------------
     static final int RIGHT_W = 330;
 
-    private static String sectionSubtitle(MenuState.Section s) {
-        return switch (s) {
-            case HOME -> "Все модули OculusVisuals";
-            case VISUALS -> "Графика, эффекты и атмосфера мира";
-            case INTERFACE -> "HUD, остров и виджеты на экране";
-            case EFFECTS -> "Частицы и свечение";
-            case SETTINGS -> "Тема, клиент и прочее";
-        };
-    }
-
-
     private static Icon moduleIcon(Module m) {
+        if (m.holyWorld()) return Icon.CROWN;
         return switch (m.category()) {
             case HUD -> Icon.MONITOR;
             case VISUALS -> Icon.SPARKLES;
             case PARTICLES -> Icon.PARTICLES;
-            case WORLD -> Icon.SUN;
+            case WORLD -> Icon.CLOUD;
             case OTHER -> Icon.LAYERS;
             case CLIENT -> Icon.GEAR;
         };
@@ -374,8 +391,10 @@ public class OculusMenuScreen extends Screen {
         Icons.draw(g, icon, hx + hs / 2f, hy + hs / 2f, 22, t.text);
         String title = search.e.isEmpty() ? MenuState.section.title : "Поиск";
         Render2D.textCrisp(g, title, hx + hs + 14, hy + 5, HEAD * 0.95f, t.text, false);
-        String sub = search.e.isEmpty() ? sectionSubtitle(MenuState.section) : mods.size() + " найдено";
+        String sub = search.e.isEmpty() ? MenuState.section.subtitle : mods.size() + " найдено";
         Render2D.textCrisp(g, sub, hx + hs + 14, hy + 28, SMALL, t.textMuted, false);
+        // раздел открыт с главной (или идёт поиск) — справа в заголовке «‹ Главная»
+        if (MenuState.section.onHome || !search.e.isEmpty()) backChip(g, t, "secback", "Главная", px + pw - 18, hy + 10, this::goHome);
 
         int x0 = px + 14, top = hy + hs + 12, bottom = py + ph - 6, w = pw - 28, rowH = 58, rowGap = 8;
         listMax = Math.max(0, mods.size() * (rowH + rowGap) - rowGap - (bottom - top) + 16);
@@ -419,13 +438,19 @@ public class OculusMenuScreen extends Screen {
                 Render2D.textCrisp(g, k, kx + 6, y + 19.5f - 4.5f * SMALL * 0.9f, SMALL * 0.9f, t.textMuted, false);
             }
             ui.pop(g);
-            ui.toggle(g, t, m, x + w - 64, y + rowH / 2f - 13, 50, 26, on, x + w - 74, y, 74, rowH);
             final Module mod = m;
-            hits.add(new Hit(x + w - 74, y, 74, rowH, b -> mod.toggle(), null, null, null));
-            hits.add(new Hit(x, y, w - 74, rowH, b -> {
-                if (b == Keys.MOUSE_RIGHT) mod.toggle();
-                else { MenuState.selected = mod; settingsScroll.snap(0); }
-            }, null, null, null));
+            if (m.alwaysOn()) {
+                // служебный модуль (тема) не выключается — вместо переключателя стрелка «открыть»
+                Icons.draw(g, Icon.CHEVRON_RIGHT, x + w - 30 + 3 * hv, y + rowH / 2f, 12, 2f, ColorUtil.withAlpha(t.text, Math.round(120 + 135 * hv)));
+                hits.add(new Hit(x, y, w, rowH, b -> openModule(mod), null, null, null));
+            } else {
+                ui.toggle(g, t, m, x + w - 64, y + rowH / 2f - 13, 50, 26, on, x + w - 74, y, 74, rowH);
+                hits.add(new Hit(x + w - 74, y, 74, rowH, b -> mod.toggle(), null, null, null));
+                hits.add(new Hit(x, y, w - 74, rowH, b -> {
+                    if (b == Keys.MOUSE_RIGHT) mod.toggle();
+                    else openModule(mod);
+                }, null, null, null));
+            }
         }
         Gfx.popClip();
         Render2D.unscissor(g);
@@ -435,14 +460,137 @@ public class OculusMenuScreen extends Screen {
         drawStylePanel(g, t, CX1 - RIGHT_W, py, RIGHT_W, ph);
     }
 
-    // --- правая панель: предпросмотр, стиль интерфейса, цвет акцента ----------------------------------------
+    // --- главная: карточки разделов ----------------------------------------------------------------------
+    /** Карточка-ссылка на главной: раздел со списком модулей или страница «Музыка» (section == null). */
+    private record HomeCard(String id, String title, String desc, Icon icon, int tint, MenuState.Section section) {}
+
+    private static final HomeCard[] HOME_CARDS = {
+            new HomeCard("visuals", "Визуалы", "Крылья, плащи, руки, предметы и эффекты удара", Icon.SPARKLES, 0xFFA78BFA, MenuState.Section.VISUALS),
+            new HomeCard("interface", "Интерфейс", "HUD, остров, бронька, боссбары и уведомления", Icon.MONITOR, 0xFF60A5FA, MenuState.Section.INTERFACE),
+            new HomeCard("effects", "Эффекты", "Частицы вокруг, при ударе, тотемы и свечение", Icon.PARTICLES, 0xFFF472B6, MenuState.Section.EFFECTS),
+            new HomeCard("sky", "Небо", "Погода, время, звёзды, сезоны и шейдеры мира", Icon.CLOUD, 0xFF7DD3FC, MenuState.Section.SKY),
+            new HomeCard("music", "Музыка", "Треки, радио и плейлисты прямо в игре", Icon.NOTE, 0xFF34D399, null),
+            new HomeCard("holyworld", "HolyWorld", "Курс монет, события и голосования сервера", Icon.CROWN, 0xFFFBBF24, MenuState.Section.HOLYWORLD),
+    };
+
+    private void drawHome(GuiGraphicsExtractor g, Theme t) {
+        int px = CX0, py = CY0 + 2, pw = CX1 - CX0 - RIGHT_W - 16, ph = CY1 - py;
+        glassPanel(g, t, px, py, pw, ph, 22, 0);
+        int hx = px + 18, hy = py + 18, hs = 46;
+        glassPanel(g, t, hx, hy, hs, hs, 14, 0.6f);
+        Icons.draw(g, Icon.HOME, hx + hs / 2f, hy + hs / 2f, 22, t.text);
+        Render2D.textCrisp(g, "Главная", hx + hs + 14, hy + 5, HEAD * 0.95f, t.text, false);
+        Render2D.textCrisp(g, MenuState.Section.HOME.subtitle, hx + hs + 14, hy + 28, SMALL, t.textMuted, false);
+        // справа в заголовке — сколько модулей включено всего (запрещённые сервером не считаем)
+        int total = 0, on = 0;
+        for (Module m : ModuleRegistry.visible()) { total++; if (m.isEnabled()) on++; }
+        String stat = on + " из " + total + " включено";
+        float sw = Render2D.widthF(stat) * SMALL + 30, sx = px + pw - 18 - sw;
+        Gfx.rect(g, sx, hy + 11, sw, 24, 12, t.glass() ? 0x16FFFFFF : t.panelAlt);
+        Gfx.circle(g, sx + 13, hy + 23, 3, on > 0 ? 0xFF5FD38A : ColorUtil.withAlpha(t.textMuted, 160));
+        Render2D.textCrisp(g, stat, sx + 22, hy + 23 - 4.5f * SMALL, SMALL, t.textMuted, false);
+
+        // карточки: раздел без единого разрешённого модуля (сервер всё запретил) не показываем
+        List<HomeCard> cards = new ArrayList<>();
+        for (HomeCard c : HOME_CARDS) if (c.section == null || !c.section.modules().isEmpty()) cards.add(c);
+        int gap = 12, top = hy + hs + 16, cols = 2, rows = Math.max(1, (cards.size() + cols - 1) / cols);
+        int cw = (pw - 28 - gap * (cols - 1)) / cols, chh = Math.min(140, (py + ph - 14 - top - gap * (rows - 1)) / rows);
+        for (int i = 0; i < cards.size(); i++) {
+            int cx = px + 14 + (i % cols) * (cw + gap), cy = top + (i / cols) * (chh + gap);
+            homeCard(g, t, cards.get(i), cx, cy, cw, chh);
+        }
+        drawStylePanel(g, t, CX1 - RIGHT_W, py, RIGHT_W, ph);
+    }
+
+    private void homeCard(GuiGraphicsExtractor g, Theme t, HomeCard c, int x, int y, int w, int h) {
+        float hv = ui.hover("home" + c.id, x, y, w, h), pr = ui.press("home" + c.id, x, y, w, h);
+        float lift = 2.5f * hv * (1 - pr);
+        int tint = c.tint;
+        ui.pushPress(g, x, y, w, h, pr * 0.6f);
+        g.pose().pushMatrix();
+        g.pose().translate(0, -lift);
+        Gfx.shadow(g, x, y + 4 + lift, w, h, 18, 10 + 6 * hv, ColorUtil.withAlpha(0xFF000000, Math.round(50 + 30 * hv)));
+        glassPanel(g, t, x, y, w, h, 18, 0.35f + 0.65f * hv);
+        // цветное свечение из угла карточки: при наведении ярче и больше
+        Render2D.scissor(g, x, y, w, h);
+        Gfx.pushClip(g, x, y, w, h, 18, 0, 0);
+        float gr = 70 + 18 * hv;
+        Gfx.shadow(g, x + w - gr * 1.1f, y - gr * 0.5f, gr * 1.6f, gr * 1.3f, gr * 0.65f, gr * 0.7f, ColorUtil.withAlpha(tint, Math.round(34 + 40 * hv)));
+        Gfx.gradient(g, x, y, w, h, 18, ColorUtil.withAlpha(tint, Math.round(10 + 10 * hv)), ColorUtil.withAlpha(tint, Math.round(22 + 18 * hv)), 0, 0);
+        Gfx.popClip();
+        Render2D.unscissor(g);
+        Gfx.outline(g, x, y, w, h, 18, 1f, ColorUtil.withAlpha(ColorUtil.lerp(0xFFFFFFFF, tint, 0.4f * hv), Math.round(30 + 60 * hv)));
+        // значок в плитке с оттенком раздела
+        int tile = 46, tx = x + 16, ty = y + 16;
+        Gfx.shadow(g, tx, ty + 3, tile, tile, 14, 8, ColorUtil.withAlpha(tint, Math.round(40 + 40 * hv)));
+        Gfx.gradient(g, tx, ty, tile, tile, 14, ColorUtil.lerp(tint, 0xFFFFFFFF, 0.25f), tint, ColorUtil.darker(tint, 0.7f), ColorUtil.darker(tint, 0.85f));
+        Gfx.shape(g, tx + 1, ty + 1, tile - 2, tile * 0.45f, 13, 13, 4, 4, 0x50FFFFFF, 0x40FFFFFF, 0, 0, 0, 0);
+        Gfx.outline(g, tx, ty, tile, tile, 14, 1f, 0x40FFFFFF);
+        Icons.draw(g, c.icon, tx + tile / 2f, ty + tile / 2f, 23, 1.8f, 0xFFFFFFFF);
+        // число модулей (или что играет) — таблетка справа сверху
+        String badge;
+        if (c.section != null) {
+            List<Module> mods = c.section.modules();
+            int on = 0;
+            for (Module m : mods) if (m.isEnabled()) on++;
+            badge = on > 0 ? on + " / " + mods.size() + " вкл." : mods.size() + " " + plural(mods.size(), "модуль", "модуля", "модулей");
+        } else badge = milk.oculusvisuals.music.MusicPlayer.get().isPlaying() ? "играет" : "плеер";
+        float bw = Render2D.widthF(badge) * SMALL * 0.95f + 18, bx = x + w - 14 - bw;
+        Gfx.rect(g, bx, y + 16, bw, 20, 10, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(16 + 10 * hv)));
+        Render2D.textCrisp(g, badge, bx + 9, y + 26 - 4.5f * SMALL * 0.95f, SMALL * 0.95f, t.text, false);
+        // название, описание, «Открыть →»
+        float ny = ty + tile + 12;
+        Render2D.textCrisp(g, c.title, x + 16, ny, HEAD * 0.82f, t.text, false);
+        String desc = c.desc;
+        if (c.section == null) {
+            var tr = milk.oculusvisuals.music.MusicPlayer.get().display();
+            if (tr != null && tr.title() != null && !tr.title().isBlank()) desc = "Сейчас: " + tr.title();
+        }
+        float room = w - 32;
+        List<String> lines = wrap(desc, (int) (room / SMALL));
+        for (int i = 0; i < Math.min(2, lines.size()); i++) {
+            String ln = i == 1 && lines.size() > 2 ? Render2D.trim(lines.get(1) + "…", (int) (room / SMALL)) : lines.get(i);
+            if (ny + 24 + i * 13 + 10 < y + h - 4) Render2D.textCrisp(g, ln, x + 16, ny + 24 + i * 13, SMALL, t.textMuted, false);
+        }
+        Icons.draw(g, Icon.ARROW_RIGHT, x + w - 24 + 4 * hv, ny + 4.5f * HEAD * 0.82f, 14, ColorUtil.withAlpha(t.text, Math.round(90 + 165 * hv)));
+        g.pose().popMatrix();
+        ui.pop(g);
+        hits.add(new Hit(x, y, w, h, b -> {
+            if (c.section == null) { MenuState.page = MenuState.Page.MUSIC; return; }
+            openSection(c.section);
+            // HolyWorld пока из одного модуля — сразу его страница (назад — на главную)
+            List<Module> mods = c.section.modules();
+            if (c.section == MenuState.Section.HOLYWORLD && mods.size() == 1) openModule(mods.getFirst());
+        }, null, null, null));
+    }
+
+    private static String plural(int n, String one, String few, String many) {
+        int m10 = n % 10, m100 = n % 100;
+        if (m10 == 1 && m100 != 11) return one;
+        if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+        return many;
+    }
+
+    /** Стеклянная кнопка «‹ подпись», прижатая правым краем к right. */
+    private void backChip(GuiGraphicsExtractor g, Theme t, String id, String label, float right, float y, Runnable action) {
+        float bw = Render2D.widthF(label) * SMALL + 36, bh = 26, x = right - bw;
+        float hb = ui.hover(id, x, y, bw, bh), pb = ui.press(id, x, y, bw, bh);
+        ui.pushPress(g, x, y, bw, bh, pb);
+        ui.glass(g, t, x, y, bw, bh, bh / 2, hb, pb, 0);
+        Icons.draw(g, Icon.CHEVRON_LEFT, x + 14 - 2 * hb, y + bh / 2, 10, 2f, t.text);
+        Render2D.textCrisp(g, label, x + 25, y + bh / 2 - 4.5f * SMALL, SMALL, t.text, false);
+        ui.pop(g);
+        hits.add(new Hit(Math.round(x), Math.round(y), Math.round(bw), Math.round(bh), b -> action.run(), null, null, null));
+    }
+
+    // --- правая панель: предпросмотр, стиль интерфейса, цвет акцента, окно ---------------------------------
     private static final int[] ACCENTS = {0, 0xFF8B5CF6, 0xFFEC4899, 0xFF60A5FA, 0xFF34D399, 0xFFF59E0B};
 
     private void drawStylePanel(GuiGraphicsExtractor g, Theme t, int x, int y, int w, int h) {
         glassPanel(g, t, x, y, w, h, 22, 0);
         ThemeModule tm = ModuleRegistry.get(ThemeModule.class);
         // предпросмотр: уменьшенное окно в текущей теме, клик — редактор HUD
-        int cx = x + 16, cw = w - 32, cy = y + 16, ch = 150;
+        int cx = x + 16, cw = w - 32, cy = y + 16, ch = 136;
         float hp = ui.hover("preview", cx, cy, cw, ch), pp = ui.press("preview", cx, cy, cw, ch);
         ui.pushPress(g, cx, cy, cw, ch, pp * 0.6f);
         Gfx.shadow(g, cx, cy + 3, cw, ch, 16, 10, 0x50000000);
@@ -454,21 +602,22 @@ public class OculusMenuScreen extends Screen {
         Render2D.textCrisp(g, "Редактор HUD", cx + 40, cy + ch - 18 - 4.5f * SMALL, SMALL, t.text, false);
         Icons.draw(g, Icon.ARROW_RIGHT, cx + cw - 20 + 3 * hp, cy + ch - 18, 11, ColorUtil.withAlpha(t.text, Math.round(120 + 135 * hp)));
         ui.pop(g);
-        hits.add(new Hit(cx, cy, cw, ch, b -> minecraft.gui.setScreen(new HudEditorScreen(this)), null, null, null));
+        hits.add(new Hit(cx, cy, cw, ch, b -> openHudEditor(), null, null, null));
         // модуль «Тема» запрещён сервером (Feature Control) — его настроек здесь тоже нет
         if (tm.isBlocked()) return;
 
         // стиль интерфейса
-        int sy = cy + ch + 18;
+        int sy = cy + ch + 16;
         ui.heading(g, t, Icon.LAYERS, "Стиль интерфейса", cx, sy);
         String[][] styles = {{Theme.GLASS.name(), "Liquid Glass"}, {Theme.MONO.name(), "Монохром"}, {Theme.BLACK.name(), "Классика"}};
-        int tw = (cw - 16) / 3, ty = sy + 20, th = 74;
+        Theme curTheme = Theme.byName(tm.themeName());
+        int tw = (cw - 16) / 3, ty = sy + 20, th = 70;
         for (int i = 0; i < styles.length; i++) {
             int tx = cx + i * (tw + 8);
-            boolean sel = tm.themeName().equals(styles[i][0]) || (i == 0 && Theme.byName(tm.themeName()) == Theme.GLASS);
+            Theme preview = Theme.byName(styles[i][0]);
+            boolean sel = curTheme == preview;
             float hv = ui.hover("style" + i, tx, ty, tw, th), pr = ui.press("style" + i, tx, ty, tw, th);
             float sl = Anim.clamp01(ui.spring("stylesel" + i, sel ? 1 : 0, 0).to(sel ? 1 : 0).get());
-            Theme preview = Theme.byName(styles[i][0]);
             int a = preview.background | 0xFF000000;
             ui.pushPress(g, tx, ty, tw, th, pr);
             Gfx.shadow(g, tx, ty + 2, tw, th, 14, 6, ColorUtil.withAlpha(0xFF000000, Math.round(40 + 30 * sl)));
@@ -485,18 +634,19 @@ public class OculusMenuScreen extends Screen {
             Render2D.textCrisp(g, lbl, tx + tw / 2f - Render2D.widthF(lbl) * SMALL / 2f, ty + th - 18, SMALL, ColorUtil.lerp(t.textMuted, t.text, Math.max(sl, hv)), false);
             ui.pop(g);
             final String name = styles[i][0];
-            hits.add(new Hit(tx, ty, tw, th, b -> tm.setTheme(name), null, null, null));
+            hits.add(new Hit(tx, ty, tw, th, b -> { tm.setTheme(name); ConfigManager.markDirty(); }, null, null, null));
         }
 
         // цвет акцента
-        int ay = ty + th + 22;
+        int ay = ty + th + 16;
         ui.heading(g, t, Icon.DROP, "Цвет акцента", cx, ay);
         int r = 15, gap = (cw - (ACCENTS.length + 1) * r * 2) / ACCENTS.length, axx = cx + r, ayy = ay + 20 + r;
         Integer cur = tm.accentOverride();
         for (int i = 0; i <= ACCENTS.length; i++) {
             float ccx = axx + i * (r * 2 + gap);
             if (i == ACCENTS.length) {
-                ui.iconButton(g, t, "accmore", Icon.PLUS, ccx - r, ayy - r, r * 2, r * 2, true, false, () -> { MenuState.selected = tm; settingsScroll.snap(0); });
+                // «+» — свой цвет: страница модуля «Тема» с пикером акцента
+                ui.iconButton(g, t, "accmore", Icon.PLUS, ccx - r, ayy - r, r * 2, r * 2, true, false, () -> openModule(tm));
                 continue;
             }
             float hv = ui.hover("acc" + i, ccx - r, ayy - r, r * 2, r * 2), pr = ui.press("acc" + i, ccx - r, ayy - r, r * 2, r * 2);
@@ -511,8 +661,42 @@ public class OculusMenuScreen extends Screen {
             if (sl > 0.01f) Gfx.ring(g, ccx, ayy, r + ring, 1.6f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(230 * Anim.clamp01(sl))));
             else if (hv > 0.01f) Gfx.ring(g, ccx, ayy, r + 3, 1f, ColorUtil.withAlpha(0xFFFFFFFF, Math.round(120 * hv)));
             final Integer value = ACCENTS[i] == 0 ? null : ACCENTS[i];
-            hits.add(new Hit(Math.round(ccx - r), ayy - r, r * 2, r * 2, b -> tm.setAccent(value), null, null, null));
+            hits.add(new Hit(Math.round(ccx - r), ayy - r, r * 2, r * 2, b -> { tm.setAccent(value); ConfigManager.markDirty(); }, null, null, null));
         }
+
+        // окно: размытие мира за меню и прозрачность — слайдеры модуля «Тема»
+        int wy = ayy + r + 18;
+        if (wy + 20 + 2 * 46 > y + h - 8) return;
+        ui.heading(g, t, Icon.SQUARE, "Окно", cx, wy);
+        int ry = wy + 22;
+        BooleanSetting blur = tm.blurSetting();
+        ry = panelSlider(g, t, "Размытие", tm.blurStrengthSetting(), blur, cx, ry, cw);
+        panelSlider(g, t, "Прозрачность окна", tm.opacitySetting(), null, cx, ry, cw);
+    }
+
+    /** Компактный слайдер правой панели: подпись, значение, (необязательный) переключатель, полоса. */
+    private int panelSlider(GuiGraphicsExtractor g, Theme t, String label, NumberSetting n, BooleanSetting toggle, int x, int y, int w) {
+        boolean on = toggle == null || toggle.get();
+        Render2D.textCrisp(g, label, x, y + 2, SMALL * 1.05f, t.text, false);
+        float right = x + w;
+        if (toggle != null) {
+            int tw = 36, th = 20;
+            float tx = right - tw;
+            ui.toggle(g, t, toggle, tx, y - 2, tw, th, on, tx - 4, y - 6, tw + 8, th + 8);
+            hits.add(new Hit(Math.round(tx - 4), y - 6, tw + 8, th + 8, b -> { toggle.toggle(); ConfigManager.markDirty(); }, null, null, null));
+            right = tx - 8;
+        }
+        String val = on ? n.format() : "выкл.";
+        float vw = Render2D.widthF(val) * SMALL + 14;
+        Gfx.rect(g, right - vw, y - 2, vw, 18, 9, t.glass() ? 0x1CFFFFFF : t.panelAlt);
+        Render2D.textCrisp(g, val, right - vw + 7, y + 7 - 4.5f * SMALL, SMALL, t.glass() ? t.text : t.accent, false);
+        int sy = y + 30, sx = x + 4, sw = w - 8;
+        int steps = n.step() > 0 ? (int) Math.round((n.max() - n.min()) / n.step()) : 0;
+        Gfx.pushAlpha(on ? 1f : 0.35f);
+        ui.slider(g, t, n, sx, sy, sw, (float) n.fraction(), steps, n.format(), sx - 8, sy - 10, sw + 16, 20, 5, 16);
+        Gfx.popAlpha();
+        if (on) hits.add(new Hit(sx - 8, sy - 10, sw + 16, 20, null, p -> { n.setFraction((p[0] - sx) / sw); ConfigManager.markDirty(); }, null, null));
+        return y + 46;
     }
 
     /** Миниатюра окна меню в текущей теме (для предпросмотра). */
@@ -529,6 +713,13 @@ public class OculusMenuScreen extends Screen {
     }
 
 
+    /** «Назад» со страницы модуля: к списку раздела; раздел из одного модуля (HolyWorld) — сразу на главную. */
+    private void back() {
+        MenuState.selected = null;
+        if (MenuState.section == MenuState.Section.HOLYWORLD && MenuState.section.modules().size() <= 1 && search.e.isEmpty())
+            MenuState.section = MenuState.Section.HOME;
+    }
+
     /** Настройки модуля — на месте списка, с кнопкой «назад». */
     private void drawModulePage(GuiGraphicsExtractor g, Theme t) {
         Module m = MenuState.selected;
@@ -540,7 +731,7 @@ public class OculusMenuScreen extends Screen {
         Icons.draw(g, Icon.CHEVRON_LEFT, CX0 + 14 - 2 * hb, top + 13, 11, 2f, t.text);
         Render2D.textCrisp(g, "Назад", CX0 + 26, top + 13 - 4.5f * TXT, TXT, t.text, false);
         ui.pop(g);
-        hits.add(new Hit(CX0, top, Math.round(bw), 26, b -> MenuState.selected = null, null, null, null));
+        hits.add(new Hit(CX0, top, Math.round(bw), 26, b -> back(), null, null, null));
         drawSettings(g, t, m, CX0 - PAD, CX1 - CX0 + PAD, top + 34, bottom);
     }
 
@@ -556,8 +747,10 @@ public class OculusMenuScreen extends Screen {
         Icons.draw(g, moduleIcon(m), x0 + PAD + 22, y + 22, 21, t.text);
         Render2D.textCrisp(g, m.displayName(), x0 + PAD + 58, y + 4, HEAD, t.text, false);
         Render2D.textCrisp(g, m.title(), x0 + PAD + 58, y + 28, SMALL, t.textMuted, false);
-        ui.toggle(g, t, m, x0 + w - PAD - 50, y + 9, 50, 26, m.isEnabled(), x0 + w - PAD - 56, y + 4, 56, 36);
-        hits.add(new Hit(x0 + w - PAD - 56, y + 4, 56, 36, b -> m.toggle(), null, null, null));
+        if (!m.alwaysOn()) {
+            ui.toggle(g, t, m, x0 + w - PAD - 50, y + 9, 50, 26, m.isEnabled(), x0 + w - PAD - 56, y + 4, 56, 36);
+            hits.add(new Hit(x0 + w - PAD - 56, y + 4, 56, 36, b -> m.toggle(), null, null, null));
+        }
         y += 56;
         for (String line : wrap(m.description(), (int) (cw / SMALL))) { Render2D.textCrisp(g, line, x0 + PAD, y, SMALL, t.textMuted, false); y += 13; }
         y += 8;
@@ -565,7 +758,7 @@ public class OculusMenuScreen extends Screen {
         y += 12;
         // клавиша и скрытие
         y = drawKeybind(g, t, m.bind, m, x0 + PAD, y, cw);
-        if (m instanceof HudModule) y = drawButtonRow(g, t, "Позиция на экране", "Редактор HUD", Icon.PENCIL, x0 + PAD, y, cw, Widgets.Kind.GLASS, () -> minecraft.gui.setScreen(new HudEditorScreen(this)));
+        if (m instanceof HudModule) y = drawButtonRow(g, t, "Позиция на экране", "Редактор HUD", Icon.PENCIL, x0 + PAD, y, cw, Widgets.Kind.GLASS, this::openHudEditor);
         y = drawBoolean(g, t, m.hideInList, x0 + PAD, y, cw);
         y += 4;
         ui.divider(g, t, x0 + PAD, y, cw);

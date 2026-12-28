@@ -27,6 +27,7 @@ public class ThemeModule extends Module {
     }
 
     @Override public boolean defaultEnabled() { return true; }
+    @Override public boolean alwaysOn() { return true; }
     @Override public void onEnable() { refresh(); }
     @Override public void onDisable() { ThemeManager.set(Theme.GLASS); }
 
@@ -39,7 +40,7 @@ public class ThemeModule extends Module {
     }
 
     public String themeName() { return theme.get(); }
-    public void setTheme(String name) { theme.set(name); }
+    public void setTheme(String name) { theme.set(name); refresh(); }
     /** Свой акцент или null (акцент темы). */
     public Integer accentOverride() { return customAccent.on() ? accent.get() | 0xFF000000 : null; }
     public void setAccent(Integer argb) {
@@ -50,6 +51,22 @@ public class ThemeModule extends Module {
 
     public boolean blur() { return isEnabled() && blur.on(); }
     public int dim() { return isEnabled() ? dim.getInt() : 64; }
+
+    // настройки для правой панели меню («Окно»): рисуются там же, где стиль и акцент
+    public BooleanSetting blurSetting() { return blur; }
+    public NumberSetting blurStrengthSetting() { return blurStrength; }
+    public NumberSetting opacitySetting() { return opacity; }
+
+    /**
+     * Сила размытия меню — это ванильная настройка «Размытие фона меню» (её читает шейдер blur). Сверяем каждый
+     * кадр, пока меню открыто, чтобы слайдер «Размытие» действовал сразу, без переоткрытия меню.
+     */
+    public void syncBlur() {
+        if (savedBlurriness < 0) return;
+        var opt = mc().options.menuBackgroundBlurriness();
+        int want = blur() ? blurStrength.getInt() : 0;
+        if (opt.get() != want) opt.set(want);
+    }
 
     /** Меню открылось: временно выставляем ванильную силу размытия под свою настройку. */
     public void onMenuOpen() {
