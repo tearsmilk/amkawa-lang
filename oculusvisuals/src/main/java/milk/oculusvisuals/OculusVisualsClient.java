@@ -107,6 +107,7 @@ public final class OculusVisualsClient implements ClientModInitializer {
         ModuleRegistry.register(new ConsumableModule());
         ModuleRegistry.register(new CoolDownsModule());
         ModuleRegistry.register(new CrossHairModule());
+        ModuleRegistry.register(new HolyWorldModule());
         ModuleRegistry.register(new HotBarModule());
         ModuleRegistry.register(new HotKeysModule());
         ModuleRegistry.register(new IconsModule());

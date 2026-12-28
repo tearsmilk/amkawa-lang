@@ -1,0 +1,168 @@
+package milk.oculusvisuals.holyworld;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import milk.oculusvisuals.holyworld.HwModel.Candidate;
+import milk.oculusvisuals.holyworld.HwModel.Event;
+import milk.oculusvisuals.holyworld.HwModel.Trade;
+import milk.oculusvisuals.holyworld.HwModel.Voting;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/**
+ * Разбор ответов API HolyWorld. Всё терпимо к неожиданной форме: лишние поля игнорируются, кривые записи
+ * пропускаются, вместо исключений — пустые коллекции.
+ */
+public final class HwParse {
+    private HwParse() {}
+
+    /** Коды цвета Minecraft: &a / §a, &#RRGGBB, &x&R&R&G&G&B&B. */
+    private static final Pattern CODES = Pattern.compile("[&§]x(?:[&§][0-9a-fA-F]){6}|[&§]#[0-9a-fA-F]{6}|[&§][0-9a-fk-orA-FK-OR]");
+
+    /** Убирает цветовые коды и лишние пробелы. */
+    public static String clean(String s) {
+        if (s == null) return "";
+        return CODES.matcher(s).replaceAll("").replaceAll("\\s+", " ").trim();
+    }
+
+    /** /v1/servers: {id: имя} или (с ?id=) {id, display}. Имена очищены; порядок — как пришёл. */
+    public static Map<String, String> servers(JsonElement e) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (e == null || !e.isJsonObject()) return out;
+        JsonObject o = e.getAsJsonObject();
+        if (o.has("id") && o.has("display") && str(o, "id") != null) {
+            out.put(str(o, "id"), clean(str(o, "display")));
+            return out;
+        }
+        for (var en : o.entrySet()) {
+            JsonElement v = en.getValue();
+            if (v.isJsonPrimitive()) out.put(en.getKey(), clean(v.getAsString()));
+            else if (v.isJsonObject()) {
+                String d = str(v.getAsJsonObject(), "display");
+                if (d == null) d = str(v.getAsJsonObject(), "name");
+                out.put(en.getKey(), clean(d == null ? en.getKey() : d));
+            }
+        }
+        return out;
+    }
+
+    /** /v1/events: без server — {server: [события]}; массив (с ?server=) кладётся под ключ fallbackServer. */
+    public static Map<String, List<Event>> events(JsonElement e, String fallbackServer) {
+        return perServer(e, fallbackServer, HwParse::event);
+    }
+
+    /** /v1/votings — та же форма, что у событий. */
+    public static Map<String, List<Voting>> votings(JsonElement e, String fallbackServer) {
+        return perServer(e, fallbackServer, HwParse::voting);
+    }
+
+    /** /v1/coins-trades: [{rate, datetime}] → по возрастанию времени (последняя сделка — в конце). */
+    public static List<Trade> trades(JsonElement e) {
+        List<Trade> out = new ArrayList<>();
+        if (e == null || !e.isJsonArray()) return out;
+        for (JsonElement el : e.getAsJsonArray()) {
+            if (!el.isJsonObject()) continue;
+            JsonObject o = el.getAsJsonObject();
+            try {
+                double rate = o.get("rate").getAsDouble();
+                long time = o.get("datetime").getAsLong();
+                if (Double.isFinite(rate)) out.add(new Trade(rate, time));
+            } catch (Exception ignored) {}
+        }
+        out.sort(Comparator.comparingLong(Trade::time));
+        return out;
+    }
+
+    /** /v1/health → true, если {status:"ok"}. */
+    public static boolean healthy(JsonElement e) {
+        return e != null && e.isJsonObject() && "ok".equalsIgnoreCase(str(e.getAsJsonObject(), "status"));
+    }
+
+    // ---------------------------------------------------------------------------------------------------- внутреннее
+
+    private interface Item<T> { T parse(JsonObject o); }
+
+    private static <T> Map<String, List<T>> perServer(JsonElement e, String fallbackServer, Item<T> item) {
+        Map<String, List<T>> out = new LinkedHashMap<>();
+        if (e == null) return out;
+        if (e.isJsonArray()) {
+            List<T> list = list(e.getAsJsonArray(), item);
+            if (!list.isEmpty()) out.put(fallbackServer == null ? "" : fallbackServer, list);
+            return out;
+        }
+        if (!e.isJsonObject()) return out;
+        for (var en : e.getAsJsonObject().entrySet()) {
+            if (!en.getValue().isJsonArray()) continue;
+            List<T> list = list(en.getValue().getAsJsonArray(), item);
+            if (!list.isEmpty()) out.put(en.getKey(), list);
+        }
+        return out;
+    }
+
+    private static <T> List<T> list(JsonArray a, Item<T> item) {
+        List<T> out = new ArrayList<>();
+        for (JsonElement el : a) {
+            if (!el.isJsonObject()) continue;
+            try {
+                T t = item.parse(el.getAsJsonObject());
+                if (t != null) out.add(t);
+            } catch (Exception ignored) {}
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    private static Event event(JsonObject o) {
+        String id = str(o, "id");
+        JsonObject meta = obj(o, "metadata");
+        String name = firstNonBlank(str(meta, "displayName"), str(meta, "name"), str(o, "displayName"), id);
+        if (name == null) return null;
+        String instance = firstNonBlank(str(o, "instanceId"), id + ":" + name);
+        return new Event(instance, id == null ? "" : id, clean(name), nz(firstNonBlank(str(meta, "rare"), str(o, "rare"))));
+    }
+
+    private static Voting voting(JsonObject o) {
+        String id = str(o, "id");
+        JsonObject meta = obj(o, "metadata");
+        String title = firstNonBlank(str(meta, "displayName"), str(meta, "name"), str(meta, "title"), str(o, "name"), id, "Голосование");
+        List<Candidate> cands = new ArrayList<>();
+        if (o.has("candidates") && o.get("candidates").isJsonArray()) {
+            for (JsonElement el : o.getAsJsonArray("candidates")) {
+                if (!el.isJsonObject()) continue;
+                JsonObject c = el.getAsJsonObject();
+                JsonObject cm = obj(c, "metadata");
+                String cid = str(c, "id");
+                String cname = firstNonBlank(str(c, "name"), str(cm, "displayName"), cid);
+                if (cname == null) continue;
+                long votes = 0;
+                try { if (c.has("votes") && !c.get("votes").isJsonNull()) votes = c.get("votes").getAsLong(); } catch (Exception ignored) {}
+                cands.add(new Candidate(cid == null ? cname : cid, clean(cname), votes, nz(str(cm, "rare"))));
+            }
+        }
+        String instance = firstNonBlank(str(o, "instanceId"), id, title);
+        return new Voting(instance, id == null ? "" : id, clean(title), List.copyOf(cands));
+    }
+
+    static String str(JsonObject o, String key) {
+        if (o == null || !o.has(key) || o.get(key).isJsonNull()) return null;
+        JsonElement e = o.get(key);
+        return e.isJsonPrimitive() ? e.getAsString() : null;
+    }
+
+    private static JsonObject obj(JsonObject o, String key) {
+        return o != null && o.has(key) && o.get(key).isJsonObject() ? o.getAsJsonObject(key) : null;
+    }
+
+    private static String nz(String s) { return s == null ? "" : s; }
+
+    private static String firstNonBlank(String... s) {
+        for (String x : s) if (x != null && !x.isBlank()) return x;
+        return null;
+    }
+}

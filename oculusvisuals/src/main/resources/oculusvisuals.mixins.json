@@ -28,6 +28,7 @@
     "LightTextureMixin",
     "LivingEntityMixin",
     "MouseHandlerMixin",
+    "PlayerTabOverlayAccessor",
     "PostChainAccessor",
     "PostPassAccessor",
     "RenderSectionAccessor",
