@@ -212,6 +212,7 @@ public final class OculusVisualsClient implements ClientModInitializer {
         ModuleRegistry.register(new FakePlayerModule());
         ModuleRegistry.register(new KeyBindModule());
         ModuleRegistry.register(new LanguageModule());
+        ModuleRegistry.register(new VisibilityModule());
         ModuleRegistry.register(new ThemeModule());
         ModuleRegistry.register(new DiscordModule());
     }

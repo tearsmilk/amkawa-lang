@@ -34,7 +34,7 @@ public final class Wearers {
     /** То же, но свой персонаж от первого лица не считается (для эффектов в мире, которые лезли бы в камеру). */
     public boolean wearsVisible(Player p) {
         if (p == Minecraft.getInstance().player && Minecraft.getInstance().options.getCameraType().isFirstPerson()) return false;
-        return wears(p) && !milk.oculusvisuals.core.util.Visibility.hidden(p) && p.isAlive();
+        return wears(p) && !milk.oculusvisuals.core.util.Visibility.bodyHidden(p) && p.isAlive();
     }
 
     @FunctionalInterface
