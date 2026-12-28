@@ -5,9 +5,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import milk.oculusvisuals.holyworld.HwModel.Candidate;
 import milk.oculusvisuals.holyworld.HwModel.Event;
+import milk.oculusvisuals.holyworld.HwModel.PrimeEvent;
 import milk.oculusvisuals.holyworld.HwModel.Trade;
 import milk.oculusvisuals.holyworld.HwModel.Voting;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -78,6 +82,81 @@ public final class HwParse {
         }
         out.sort(Comparator.comparingLong(Trade::time));
         return out;
+    }
+
+    /**
+     * Убирает явный мусор из сделок: на Prime встречаются обмены по 1–100 монет при курсе ~12 000, из-за них график
+     * превращается в пилу, а процент изменения теряет смысл. Выбрасываются сделки дешевле медианы в 20 раз и дороже
+     * в 20 раз; порядок сохраняется. Меньше 3 сделок — как есть.
+     */
+    public static List<Trade> withoutOutliers(List<Trade> trades) {
+        if (trades == null || trades.size() < 3) return trades;
+        double[] r = trades.stream().mapToDouble(Trade::rate).sorted().toArray();
+        double med = r.length % 2 == 1 ? r[r.length / 2] : (r[r.length / 2 - 1] + r[r.length / 2]) / 2;
+        if (med <= 0) return trades;
+        List<Trade> out = new ArrayList<>();
+        for (Trade t : trades) if (t.rate() >= med / 20 && t.rate() <= med * 20) out.add(t);
+        return out.isEmpty() ? trades : out;
+    }
+
+    // ---------------------------------------------------------------------------------------------------- Prime (v2)
+
+    /**
+     * /v2/prime/events/current: [{id:{uuid}, server, plugin, template, state, scheduledAt, startedAt}].
+     * Не массив (например, problem+json об ошибке) — null: клиент считает это сбоем и оставляет прошлые данные.
+     */
+    public static List<PrimeEvent> primeCurrent(JsonElement e) {
+        if (e == null || !e.isJsonArray()) return null;
+        List<PrimeEvent> out = new ArrayList<>();
+        for (JsonElement el : e.getAsJsonArray()) {
+            if (!el.isJsonObject()) continue;
+            JsonObject o = el.getAsJsonObject();
+            try {
+                String uuid = o.has("id") && o.get("id").isJsonObject() ? str(o.getAsJsonObject("id"), "uuid") : str(o, "id");
+                String template = firstNonBlank(str(o, "template"), str(o, "plugin"));
+                if (template == null) continue;
+                String server = clean(nz(str(o, "server")));
+                long scheduled = time(o, "scheduledAt"), started = time(o, "startedAt");
+                if (uuid == null) uuid = template + "@" + server + "@" + (started != 0 ? started : scheduled);
+                out.add(new PrimeEvent(uuid, server, nz(str(o, "plugin")), template, nz(str(o, "state")).toUpperCase(java.util.Locale.ROOT), scheduled, started));
+            } catch (Exception ignored) {}
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    /**
+     * /v2/prime/events/timetable: {eventId: "ISO-время следующего запуска"} → {id: мс с эпохи}, порядок как пришёл.
+     * Кривые значения пропускаются; не объект — null.
+     */
+    public static Map<String, Long> timetable(JsonElement e) {
+        if (e == null || !e.isJsonObject()) return null;
+        JsonObject o = e.getAsJsonObject();
+        if (o.has("type") && o.has("title") && (o.has("detail") || o.has("instance"))) return null;   // problem+json, пришедший с кодом 200
+        Map<String, Long> out = new LinkedHashMap<>();
+        for (var en : o.entrySet()) {
+            long t = time(o, en.getKey());
+            if (t != 0) out.put(en.getKey(), t);
+        }
+        return Collections.unmodifiableMap(out);
+    }
+
+    /** Время из поля: ISO 8601 («2026-12-29T08:00:00Z», со смещением или без) или число мс. 0 — нет / не разобрать. */
+    static long time(JsonObject o, String key) {
+        if (o == null || !o.has(key) || o.get(key).isJsonNull() || !o.get(key).isJsonPrimitive()) return 0;
+        var p = o.get(key).getAsJsonPrimitive();
+        if (p.isNumber()) return p.getAsLong();
+        return parseTime(p.getAsString());
+    }
+
+    /** ISO 8601 → мс с эпохи; 0 — не разобрать. Без зоны считается UTC. */
+    public static long parseTime(String s) {
+        if (s == null || s.isBlank()) return 0;
+        s = s.trim();
+        try { return Instant.parse(s).toEpochMilli(); } catch (Exception ignored) {}
+        try { return OffsetDateTime.parse(s).toInstant().toEpochMilli(); } catch (Exception ignored) {}
+        try { return java.time.LocalDateTime.parse(s, DateTimeFormatter.ISO_LOCAL_DATE_TIME).toInstant(java.time.ZoneOffset.UTC).toEpochMilli(); }
+        catch (Exception ignored) {}
+        return 0;
     }
 
     /** /v1/health → true, если {status:"ok"}. */

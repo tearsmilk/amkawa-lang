@@ -27,6 +27,18 @@ public final class HwModel {
         }
     }
 
+    /**
+     * Событие Prime, идущее сейчас (/v2/prime/events/current). state — «PENDING» (ждёт старта) или «RUNNING»;
+     * scheduledAt / startedAt — мс с эпохи, 0 — не пришло.
+     */
+    public record PrimeEvent(String uuid, String server, String plugin, String template, String state,
+                             long scheduledAt, long startedAt) {
+        public boolean running() { return "RUNNING".equalsIgnoreCase(state); }
+    }
+
+    /** Запуск из расписания Prime (/v2/prime/events/timetable): id события и время старта (мс с эпохи). */
+    public record Scheduled(String id, long time) {}
+
     /** Снимок всех данных: что успели получить (null — ещё не получали или ошибка). */
     public record Snapshot(Map<String, String> servers, Map<String, List<Event>> events,
                            Map<String, List<Voting>> votings, List<Trade> trades) {}
