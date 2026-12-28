@@ -7,6 +7,7 @@ import milk.oculusvisuals.core.hud.Panels;
 import milk.oculusvisuals.core.render.Gfx;
 import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.BooleanSetting;
+import milk.oculusvisuals.core.setting.ColorSetting;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.setting.SelectSetting;
 import milk.oculusvisuals.core.theme.Theme;
@@ -58,6 +59,9 @@ public class HolyWorldModule extends HudModule {
     private final BooleanSetting onlyHolyWorld = add(new BooleanSetting("Только на HolyWorld", "Показывать панель, только когда адрес сервера содержит holyworld", true));
     private final BooleanSetting notifyEvents = add(new BooleanSetting("Уведомлять о событиях", "Уведомление, когда на вашем сервере начинается новое событие", false));
     private final BooleanSetting background = add(new BooleanSetting("Фон", "", true));
+    private final ColorSetting bgColor = add(new ColorSetting("Цвет фона", "Тёмно-серый по умолчанию; прозрачность — ползунком альфы", 0xE61C1C20, true).visibleWhen(background::on));
+    private final BooleanSetting outline = add(new BooleanSetting("Обводка", "", true).visibleWhen(background::on));
+    private final ColorSetting outlineColor = add(new ColorSetting("Цвет обводки", "", 0xCCFFFFFF, true).visibleWhen(() -> background.on() && outline.on()));
 
     private final HwClient api = new HwClient();
     private Map<String, String> optionsFor;              // для какого списка серверов уже собраны варианты настройки
@@ -214,7 +218,11 @@ public class HolyWorldModule extends HudModule {
         boolean draw = false;
         // два прохода: сначала меряем высоту (draw = false), потом рисуем на фоне нужного размера
         for (int pass = 0; pass < 2; pass++) {
-            if (draw) { setSize(W, h); if (background.on()) Panels.panel(g, 0, 0, W, h, 0.85f); }
+            if (draw) { setSize(W, h); if (background.on()) {
+                milk.oculusvisuals.core.render.Gfx.shadow(g, 0, 2, W, h, 8, 8, 0x55000000);
+                milk.oculusvisuals.core.render.Gfx.rect(g, 0, 0, W, h, 8, bgColor.get());
+                if (outline.on()) milk.oculusvisuals.core.render.Gfx.outline(g, 0, 0, W, h, 8, 1f, outlineColor.get());
+            } }
             int y = 5;
             String title = mode.is(ALL) ? "Все серверы" : server == null ? (sample ? "ДуоЛайт #17" : "сервер не определён")
                     : sample ? "ДуоЛайт #17" : serverName(server);
