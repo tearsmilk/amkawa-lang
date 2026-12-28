@@ -34,7 +34,8 @@ public class ModulesListModule extends HudModule {
     @Override
     protected void renderHud(GuiGraphicsExtractor g, float partial, boolean editor) {
         List<Module> list = new ArrayList<>();
-        for (Module m : ModuleRegistry.all()) {
+        // запрещённые сервером модули (Feature Control) в список не попадают никогда
+        for (Module m : ModuleRegistry.visible()) {
             if (!m.isEnabled() || m.hideInList.on()) continue;
             if (hideHud.on() && m instanceof HudModule) continue;
             list.add(m);
