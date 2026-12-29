@@ -27,7 +27,15 @@ public final class HwClient {
     private static final String UA = "OculusVisuals-HolyWorld/1.0";
     private static final long SERVERS_EVERY_MS = 10 * 60_000L;
     private static final long MAX_BACKOFF_MS = 5 * 60_000L;
-    public static final int TRADES_LIMIT = 30;
+    /** Больше 100 сделок API не отдаёт ни в Lite, ни в Prime. */
+    public static final int TRADES_LIMIT = 100;
+
+    /** Свежие сделки Lite / Prime и время ответа (сетевой поток) — для локальной истории курса. */
+    public interface TradesListener { void accept(List<Trade> trades, long fetchedAt); }
+
+    private volatile TradesListener onLiteTrades, onPrimeTrades;
+
+    public void onTrades(TradesListener lite, TradesListener prime) { onLiteTrades = lite; onPrimeTrades = prime; }
 
     /** Один опрашиваемый ресурс: данные, время следующего запроса, признак ошибки. */
     private static final class Slot<T> {
@@ -82,7 +90,7 @@ public final class HwClient {
      */
     public void pollPrime(long now, boolean wantTrades, boolean wantCurrent, boolean wantTimetable,
                           long tradesEveryMs, long currentEveryMs, long timetableEveryMs, Consumer<List<PrimeEvent>> onCurrent) {
-        if (wantTrades) fetch(primeTrades, now, tradesEveryMs, PRIME + "/coins/trades?limit=" + TRADES_LIMIT, HwParse::trades, null);
+        if (wantTrades) pollPrimeTrades(now, tradesEveryMs);
         if (wantCurrent) fetch(primeCurrent, now, currentEveryMs, PRIME + "/events/current", HwParse::primeCurrent, onCurrent);
         if (wantTimetable) fetch(primeTimetable, now, timetableEveryMs, PRIME + "/events/timetable", HwParse::timetable, null);
     }
@@ -96,7 +104,23 @@ public final class HwClient {
         pollServers(now);
         if (wantEvents) fetch(events, now, dataEveryMs, BASE + "/events", e -> HwParse.events(e, null), onEvents);
         if (wantVotings) fetch(votings, now, dataEveryMs, BASE + "/votings", e -> HwParse.votings(e, null), null);
-        if (wantTrades) fetch(trades, now, tradesEveryMs, BASE + "/coins-trades?limit=" + TRADES_LIMIT, HwParse::trades, null);
+        if (wantTrades) pollLiteTrades(now, tradesEveryMs);
+    }
+
+    /** Только курс Lite (запись истории идёт и вне HolyWorld-сервера). */
+    public void pollLiteTrades(long now, long everyMs) {
+        fetch(trades, now, everyMs, BASE + "/coins-trades?limit=" + TRADES_LIMIT, HwParse::trades, l -> {
+            TradesListener c = onLiteTrades;
+            if (c != null) c.accept(l, System.currentTimeMillis());
+        });
+    }
+
+    /** Только курс Prime. */
+    public void pollPrimeTrades(long now, long everyMs) {
+        fetch(primeTrades, now, everyMs, PRIME + "/coins/trades?limit=" + TRADES_LIMIT, HwParse::trades, l -> {
+            TradesListener c = onPrimeTrades;
+            if (c != null) c.accept(l, System.currentTimeMillis());
+        });
     }
 
     /** Сбросить расписание (например, сменили настройки или зашли на сервер) — следующий poll спросит сразу. */

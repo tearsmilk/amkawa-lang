@@ -84,19 +84,56 @@ public final class HwParse {
         return out;
     }
 
+    /** Во сколько раз сделка может отличаться от скользящей медианы соседей, чтобы не считаться мусором. */
+    public static final double OUTLIER_RATIO = 4;
+    /** Соседей с каждой стороны для скользящей медианы. */
+    private static final int OUTLIER_HALF = 5;
+
     /**
-     * Убирает явный мусор из сделок: на Prime встречаются обмены по 1–100 монет при курсе ~12 000, из-за них график
-     * превращается в пилу, а процент изменения теряет смысл. Выбрасываются сделки дешевле медианы в 20 раз и дороже
-     * в 20 раз; порядок сохраняется. Меньше 3 сделок — как есть.
+     * Убирает мусор из сделок: на Prime встречаются обмены по 1–100 монет при курсе ~12 000 и одиночные сделки ×10
+     * (40 000 при обычных 4 000) — из-за них график превращается в пилу, а процент изменения теряет смысл.
+     * Сделка выбрасывается, если она дешевле или дороже скользящей медианы соседей (по {@value #OUTLIER_HALF}
+     * с каждой стороны, сама сделка входит) больше чем в {@link #OUTLIER_RATIO} раза. Скользящая, а не общая медиана —
+     * потому что курс Prime за несколько дней честно меняется в разы, и общая медиана выбросила бы целый период.
+     * Порядок сохраняется. Меньше 3 сделок — как есть; если выброшено бы всё — тоже как есть.
      */
     public static List<Trade> withoutOutliers(List<Trade> trades) {
         if (trades == null || trades.size() < 3) return trades;
-        double[] r = trades.stream().mapToDouble(Trade::rate).sorted().toArray();
-        double med = r.length % 2 == 1 ? r[r.length / 2] : (r[r.length / 2 - 1] + r[r.length / 2]) / 2;
-        if (med <= 0) return trades;
+        int n = trades.size();
+        double[] buf = new double[OUTLIER_HALF * 2 + 1];
         List<Trade> out = new ArrayList<>();
-        for (Trade t : trades) if (t.rate() >= med / 20 && t.rate() <= med * 20) out.add(t);
+        for (int i = 0; i < n; i++) {
+            int a = Math.max(0, i - OUTLIER_HALF), b = Math.min(n - 1, i + OUTLIER_HALF), k = 0;
+            for (int j = a; j <= b; j++) buf[k++] = trades.get(j).rate();
+            java.util.Arrays.sort(buf, 0, k);
+            double med = k % 2 == 1 ? buf[k / 2] : (buf[k / 2 - 1] + buf[k / 2]) / 2;
+            double r = trades.get(i).rate();
+            if (med <= 0 || (r >= med / OUTLIER_RATIO && r <= med * OUTLIER_RATIO)) out.add(trades.get(i));
+        }
         return out.isEmpty() ? trades : out;
+    }
+
+    /**
+     * Опорный курс для «изменения за окно»: медиана первых ~10 % сделок (не меньше 3, если столько есть), а не первая
+     * сделка — чтобы одиночный выброс в начале окна не ломал процент.
+     */
+    public static double changeBase(List<Trade> trades) {
+        if (trades == null || trades.isEmpty()) return 0;
+        int n = trades.size(), k = Math.min(n, Math.max(3, (int) Math.ceil(n * 0.1)));
+        double[] r = new double[k];
+        for (int i = 0; i < k; i++) r[i] = trades.get(i).rate();
+        java.util.Arrays.sort(r);
+        return k % 2 == 1 ? r[k / 2] : (r[k / 2 - 1] + r[k / 2]) / 2;
+    }
+
+    /**
+     * Направление изменения: +1 рост, −1 падение, 0 — без изменения (меньше 0,05 %). Стрелка и знак процента
+     * берутся из одного этого сравнения, поэтому всегда совпадают.
+     */
+    public static int direction(double base, double last) {
+        if (base <= 0) return 0;
+        double pct = (last - base) / base * 100;
+        return Math.abs(pct) < 0.05 ? 0 : pct > 0 ? 1 : -1;
     }
 
     // ---------------------------------------------------------------------------------------------------- Prime (v2)
