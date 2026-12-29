@@ -8,11 +8,14 @@ import milk.oculusvisuals.core.render.Gfx;
 import milk.oculusvisuals.core.render.Render2D;
 import milk.oculusvisuals.core.setting.BooleanSetting;
 import milk.oculusvisuals.core.setting.ColorSetting;
+import milk.oculusvisuals.core.setting.KeybindSetting;
 import milk.oculusvisuals.core.setting.NumberSetting;
 import milk.oculusvisuals.core.setting.SelectSetting;
 import milk.oculusvisuals.core.theme.Theme;
 import milk.oculusvisuals.core.theme.ThemeManager;
 import milk.oculusvisuals.core.util.ColorUtil;
+import milk.oculusvisuals.holyworld.CoinArchive;
+import milk.oculusvisuals.holyworld.CoinChart;
 import milk.oculusvisuals.holyworld.HwClient;
 import milk.oculusvisuals.holyworld.HwParse;
 import milk.oculusvisuals.holyworld.ModeDetector;
@@ -44,11 +47,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * HolyWorld: курс монет со спарклайном, события и голосования на текущем сервере — по публичному API
+ * HolyWorld: сделки по API (курс последней сделки, стрелка, изменение; это не курс биржи на сервере), события и голосования на текущем сервере — по публичному API
  * api.holyworld.me (только GET, без авторизации). Текущий сервер определяется по скорборду / табу / названию
  * сервера, иначе берётся из настройки. Видна только на HolyWorld; в редакторе HUD — с примерными данными.
- * Режим Prime (/v2/prime/*): курс монет Prime, события, идущие сейчас, и расписание с обратным отсчётом; «Авто»
+ * Режим Prime (/v2/prime/*): сделки по API Prime, события, идущие сейчас, и расписание с обратным отсчётом; «Авто»
  * выбирает Lite / Prime по серверу (holyworld/ModeDetector).
+ * <p>
+ * История курса: API отдаёт только 100 последних сделок (Lite — минуты), поэтому модуль сам копит сделки Lite и Prime
+ * в {@code config/oculusvisuals/holyworld/} (holyworld/CoinArchive), пока включён и игра запущена — на любом сервере
+ * и даже в главном меню (настройка «Записывать историю сделок»). Большой график — страница меню «HolyWorld → Сделки по API».
  */
 public class HolyWorldModule extends HudModule {
     private static final String AUTO = "Авто", PICKED = "Выбранный", ALL = "Все серверы";
@@ -62,8 +69,10 @@ public class HolyWorldModule extends HudModule {
             .visibleWhen(() -> !kind.is(KIND_PRIME)));
     private final SelectSetting picked = add(new SelectSetting("Выбранный сервер", "Список приходит из API HolyWorld; в режиме «Авто» — запасной вариант", NONE, NONE)
             .dynamic().onChange(v -> refresh()).visibleWhen(() -> !kind.is(KIND_PRIME)));
-    private final BooleanSetting showCoins = add(new BooleanSetting("Курс монет", "Последняя сделка обмена, изменение и график", true));
-    private final BooleanSetting sparkline = add(new BooleanSetting("График курса", "Мини-график по последним " + HwClient.TRADES_LIMIT + " сделкам", true).visibleWhen(showCoins::on));
+    private final BooleanSetting showCoins = add(new BooleanSetting("Сделки по API", "Курс последней сделки по API (не курс биржи на сервере), стрелка и изменение; график — в меню «HolyWorld → Сделки по API»", true)
+            .key("курс_монет"));
+    private final BooleanSetting record = add(new BooleanSetting("Записывать историю сделок", "Копить сделки Lite и Prime для графика, пока игра запущена — на любом сервере", true));
+    private final KeybindSetting chartKey = add(new KeybindSetting("Клавиша графика", "Открыть график сделок по API", KeybindSetting.NONE));
     private final BooleanSetting showEvents = add(new BooleanSetting("События", "Активные события на сервере (Lite)", true).visibleWhen(() -> !kind.is(KIND_PRIME)));
     private final BooleanSetting showVotings = add(new BooleanSetting("Голосования", "Кандидаты и голоса (Lite)", true).visibleWhen(() -> !kind.is(KIND_PRIME)));
     private final BooleanSetting showCurrent = add(new BooleanSetting("Сейчас идёт", "Prime: события, которые идут прямо сейчас, — сервер, статус, сколько идёт", true)
@@ -73,7 +82,8 @@ public class HolyWorldModule extends HudModule {
     private final NumberSetting scheduleRows = add(new NumberSetting("Строк расписания", "", 6, 1, 10, 1, "")
             .visibleWhen(() -> !kind.is(KIND_LITE) && showSchedule.on()));
     private final NumberSetting dataEvery = add(new NumberSetting("Обновление событий", "Как часто спрашивать события и голосования", 30, 15, 300, 5, " с"));
-    private final NumberSetting coinsEvery = add(new NumberSetting("Обновление курса", "", 15, 10, 300, 5, " с").visibleWhen(showCoins::on));
+    private final NumberSetting coinsEvery = add(new NumberSetting("Обновление сделок", "", 15, 10, 300, 5, " с").visibleWhen(() -> showCoins.on() || record.on())
+            .key("обновление_курса"));
     private final NumberSetting scheduleEvery = add(new NumberSetting("Обновление расписания", "Prime: как часто спрашивать расписание; отсчёт идёт локально каждую секунду", 60, 30, 600, 10, " с")
             .visibleWhen(() -> !kind.is(KIND_LITE)));
     private final BooleanSetting onlyHolyWorld = add(new BooleanSetting("Только на HolyWorld", "Показывать панель, только когда адрес сервера содержит holyworld", true));
@@ -89,6 +99,7 @@ public class HolyWorldModule extends HudModule {
     private final ColorSetting outlineColor = add(new ColorSetting("Цвет обводки", "", 0xCCFFFFFF, true).visibleWhen(() -> background.on() && outline.on()));
 
     private final HwClient api = new HwClient();
+    private CoinArchive archive;
     private Map<String, String> optionsFor;              // для какого списка серверов уже собраны варианты настройки
     private volatile String currentServer;                // id сервера, о котором панель (null — неизвестен)
     private String detected;                              // последний определённый по тексту (держится до отключения)
@@ -103,7 +114,7 @@ public class HolyWorldModule extends HudModule {
     private int primeNotifyTimer;
 
     public HolyWorldModule() {
-        super("HolyWorld", "HolyWorld", "Курс монет, события, голосования и расписание Prime — по публичному API HolyWorld", 0.012, 0.3);
+        super("HolyWorld", "HolyWorld", "Сделки по API, события, голосования и расписание Prime — по публичному API HolyWorld", 0.012, 0.3);
     }
 
     @Override public boolean holyWorld() { return true; }
@@ -111,6 +122,48 @@ public class HolyWorldModule extends HudModule {
     private void refresh() { api.refreshSoon(); ConfigManager.markDirty(); }
 
     @Override public void onEnable() { api.refreshSoon(); }
+
+    @Override public void onDisable() { if (archive != null) archive.saveNow(); }
+
+    // ================================================================================================ история курса
+
+    /** Локальная история курса (создаётся при первом обращении, файлы — в папке конфига). */
+    public synchronized CoinArchive archive() {
+        if (archive == null) {
+            java.nio.file.Path root = ConfigManager.root();
+            archive = new CoinArchive(root == null ? null : root.resolve("holyworld"));
+            api.onTrades((l, at) -> archive.lite.add(l, at), (l, at) -> archive.prime.add(l, at));
+        }
+        return archive;
+    }
+
+    public boolean recording() { return isEnabled() && !isBlocked() && record.on(); }
+
+    /** Режим панели сейчас — Prime (для страницы графика: какой курс показать по умолчанию). */
+    public boolean primeNow() { return prime(); }
+
+    /** Опрос интервала курса (для подписи на странице графика). */
+    public int coinsEverySeconds() { return coinsEvery.getInt(); }
+
+    /**
+     * Каждый тик клиента, и в мире, и в меню: запись истории курса. Lite — с интервалом «Обновление сделок», Prime
+     * (сделки там редкие, 100 штук — это дни) — не чаще раза в минуту. Не зависит от «Только на HolyWorld».
+     */
+    public void backgroundTick() {
+        if (!recording()) return;
+        CoinArchive a = archive();
+        a.ensureLoaded();
+        long now = System.currentTimeMillis();
+        api.pollLiteTrades(now, coinsEvery.getInt() * 1000L);
+        api.pollPrimeTrades(now, Math.max(60_000L, coinsEvery.getInt() * 1000L));
+        a.tick(now);
+    }
+
+    /** Выход из игры: дописать историю. */
+    public void shutdown() { if (archive != null) archive.saveNow(); }
+
+    /** Клавиша графика (KeybindSetting.NONE — не назначена). */
+    public int chartKey() { return isEnabled() && !isBlocked() ? chartKey.get() : KeybindSetting.NONE; }
 
     @Override public void onDisconnect() {
         detected = null;
@@ -324,7 +377,7 @@ public class HolyWorldModule extends HudModule {
 
     private void drawPanel(GuiGraphicsExtractor g, boolean editor) {
         Theme t = ThemeManager.current();
-        List<Trade> trades = api.trades();
+        List<Trade> trades = HwParse.withoutOutliers(api.trades());
         Map<String, List<Event>> events = api.events();
         Map<String, List<Voting>> votings = api.votings();
         String server = currentServer;
@@ -479,15 +532,14 @@ public class HolyWorldModule extends HudModule {
 
     private int coins(GuiGraphicsExtractor g, Theme t, List<Trade> trades, int y, boolean draw, boolean sample) {
         y = separator(g, t, y, draw);
+        // стрелка, знак и цвет процента — из одного сравнения: последняя сделка против медианы начала окна
         Trade last = trades.get(trades.size() - 1);
-        Trade prev = null;
-        for (int i = trades.size() - 2; i >= 0; i--) if (trades.get(i).rate() != last.rate()) { prev = trades.get(i); break; }
-        double first = trades.get(0).rate();
-        double change = first == 0 ? 0 : (last.rate() - first) / first * 100;
+        double base = HwParse.changeBase(trades);
+        int dir = HwParse.direction(base, last.rate());
+        double change = dir == 0 ? 0 : (last.rate() - base) / base * 100;
         int up = 0xFF5FB36A, down = 0xFFE05A4F;
-        int dir = prev == null ? 0 : Double.compare(last.rate(), prev.rate());
         if (draw) {
-            Render2D.text(g, "Курс монет", 6, y, t.textMuted);
+            Render2D.text(g, "Сделки по API", 6, y, t.textMuted);
             Render2D.textRight(g, ago(sample ? System.currentTimeMillis() - 12_000 : last.time()), W - 6, y, t.textMuted, false);
             String rate = rate(last.rate());
             Render2D.textScaled(g, rate, 6, y + 11, 1.35f, t.text, false);
@@ -496,36 +548,12 @@ public class HolyWorldModule extends HudModule {
                 int c = dir > 0 ? up : down;
                 if (dir > 0) Gfx.triangle(g, ax, ay + 3, ax + 6, ay + 3, ax + 3, ay - 2, 0.5f, c);
                 else Gfx.triangle(g, ax, ay - 2, ax + 6, ay - 2, ax + 3, ay + 3, 0.5f, c);
-                String pct = (change >= 0 ? "+" : "") + String.format(Locale.ROOT, "%.1f", change).replace('.', ',') + " %";
-                Render2D.text(g, pct, ax + 9, y + 13, change >= 0 ? up : down);
+                Render2D.text(g, percent(change), ax + 9, y + 13, c);
+            } else if (trades.size() >= 2) {
+                Render2D.text(g, percent(0), ax, y + 13, t.textMuted);
             }
         }
-        y += 25;
-        if (sparkline.on() && trades.size() >= 2) {
-            int sh = 18;
-            if (draw) spark(g, t, trades, 6, y, W - 12, sh, dir < 0 ? down : dir > 0 ? up : t.accent);
-            y += sh + 3;
-        }
-        return y + 1;
-    }
-
-    private void spark(GuiGraphicsExtractor g, Theme t, List<Trade> trades, int x, int y, int w, int h, int color) {
-        double min = Double.MAX_VALUE, max = -Double.MAX_VALUE;
-        for (Trade tr : trades) { min = Math.min(min, tr.rate()); max = Math.max(max, tr.rate()); }
-        double span = max - min;
-        int n = trades.size();
-        float[] pts = new float[n * 2];
-        for (int i = 0; i < n; i++) {
-            pts[i * 2] = x + w * i / (float) (n - 1);
-            pts[i * 2 + 1] = span <= 0 ? y + h / 2f : (float) (y + h - (trades.get(i).rate() - min) / span * h);
-        }
-        Render2D.rect(g, x, y + h, w, 1, ColorUtil.withAlpha(t.border, 0.5f));
-        if (Gfx.active()) {
-            Gfx.polyline(g, 1.4f, color, pts);
-            Gfx.circle(g, pts[n * 2 - 2], pts[n * 2 - 1], 2f, color);
-        } else {
-            for (int i = 0; i < n; i++) Render2D.rect(g, Math.round(pts[i * 2]), Math.round(pts[i * 2 + 1]), 1, 1, color);
-        }
+        return y + 26;
     }
 
     private int eventsSection(GuiGraphicsExtractor g, Theme t, List<Event> list, boolean known, int y, boolean draw) {
@@ -633,9 +661,12 @@ public class HolyWorldModule extends HudModule {
 
     // ================================================================================================ формат
 
-    static String rate(double r) {
-        String s = r >= 1000 || r == Math.rint(r) ? String.format(Locale.ROOT, "%,.0f", r) : String.format(Locale.ROOT, "%,.2f", r);
-        return s.replace(',', ' ');
+    static String rate(double r) { return CoinChart.rate(r); }
+
+    /** «+1,2 %», «−3,4 %», «0,0 %» — знак явно, минус типографский. */
+    static String percent(double pct) {
+        String v = String.format(Locale.ROOT, "%.1f", Math.abs(pct)).replace('.', ',');
+        return (v.equals("0,0") ? "" : pct > 0 ? "+" : "−") + v + " %";
     }
 
     static String ago(long time) {

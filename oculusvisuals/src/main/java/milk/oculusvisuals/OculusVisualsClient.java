@@ -97,6 +97,7 @@ public final class OculusVisualsClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             ConfigManager.save();
             ModuleRegistry.get(DiscordModule.class).shutdown();
+            ModuleRegistry.get(HolyWorldModule.class).shutdown();
         });
         OculusVisuals.LOGGER.info("OculusVisuals {} загружен: {} модулей", OculusVisuals.version(), ModuleRegistry.all().size());
     }
@@ -226,6 +227,8 @@ public final class OculusVisualsClient implements ClientModInitializer {
         milk.oculusvisuals.core.net.FeatureControl.get().tick();
         milk.oculusvisuals.music.MusicPlayer.tickIfStarted();
         milk.oculusvisuals.core.fx.TerrainPacks.tick();
+        // история курса HolyWorld пишется, пока игра запущена, — и в мире, и в меню
+        try { ModuleRegistry.get(HolyWorldModule.class).backgroundTick(); } catch (Exception e) { OculusVisuals.LOGGER.error("HolyWorld: история курса", e); }
         if (mc.level != null) {
             Targets.tick();
             ParticleSystem.tick();
@@ -241,11 +244,14 @@ public final class OculusVisualsClient implements ClientModInitializer {
             Set<Integer> interesting = new HashSet<>();
             for (var m : ModuleRegistry.visible()) if (m.bind.isBound()) interesting.add(m.bind.get());
             interesting.addAll(keys.extraKeys());
+            int chart = ModuleRegistry.get(HolyWorldModule.class).chartKey();
+            if (chart != KeybindSetting.NONE) interesting.add(chart);
             for (int key : interesting) {
                 boolean down = key <= -100 ? Keys.mouseDown(-100 - key) : InputConstants.isKeyDown(key);
                 if (down && !DOWN.contains(key)) {
                     DOWN.add(key);
-                    if (!keys.handle(key)) ModuleRegistry.key(key);
+                    if (key == chart) mc.gui.setScreen(OculusMenuScreen.forCoins());
+                    else if (!keys.handle(key)) ModuleRegistry.key(key);
                 } else if (!down) DOWN.remove(key);
             }
             DOWN.removeIf(k -> !interesting.contains(k));

@@ -14,6 +14,7 @@ public abstract class Setting<T> {
     private BooleanSupplier visible = () -> true;
     private String feature;           // отдельная функция Feature Control: запрещена сервером — настройка скрыта
     private Consumer<T> onChange = v -> {};
+    private String key;               // ключ в JSON, если имя поменяли, а сохранённые значения терять нельзя
 
     protected Setting(String name, String description, T defaultValue) {
         this.name = name;
@@ -66,8 +67,15 @@ public abstract class Setting<T> {
     public abstract JsonElement save();
     public abstract void load(JsonElement json);
 
-    /** Короткий ключ для JSON: имя без пробелов, в нижнем регистре. */
+    /** Явный ключ в JSON (например, прежнее имя после переименования настройки — чтобы значения не сбросились). */
+    @SuppressWarnings("unchecked")
+    public <S extends Setting<T>> S key(String key) {
+        this.key = key;
+        return (S) this;
+    }
+
+    /** Короткий ключ для JSON: имя без пробелов, в нижнем регистре (или заданный через {@link #key(String)}). */
     public String key() {
-        return name.toLowerCase().replace(' ', '_');
+        return key != null ? key : name.toLowerCase().replace(' ', '_');
     }
 }

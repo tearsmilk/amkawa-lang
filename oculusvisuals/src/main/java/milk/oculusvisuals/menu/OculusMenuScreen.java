@@ -73,6 +73,7 @@ public class OculusMenuScreen extends Screen {
     private final Set<ColorSetting> expandedColors = new HashSet<>();
     private final Screen parent;
     private final MusicPage music = new MusicPage(this);
+    private final HolyWorldPage holyworld = new HolyWorldPage(this);
 
     public OculusMenuScreen() { this(null); }
 
@@ -85,6 +86,14 @@ public class OculusMenuScreen extends Screen {
         MenuState.page = MenuState.Page.MODULES;
         MenuState.section = MenuState.Section.of(m);
         MenuState.selected = m.isBlocked() ? null : m;
+        return new OculusMenuScreen();
+    }
+
+    /** Меню сразу на странице «HolyWorld → Сделки по API» (клавиша графика модуля HolyWorld). */
+    public static OculusMenuScreen forCoins() {
+        MenuState.page = MenuState.Page.HOLYWORLD;
+        MenuState.hwTab = 0;
+        MenuState.selected = null;
         return new OculusMenuScreen();
     }
 
@@ -146,10 +155,10 @@ public class OculusMenuScreen extends Screen {
         drawWindow(g, t, fade);
         Gfx.pushAlpha(fadeK);
         drawHeader(g, t);
+        MenuState.dropBlocked();
         drawSidebar(g, t);
         switch (MenuState.page) {
             case MODULES -> {
-                MenuState.dropBlocked();
                 if (MenuState.selected != null) drawModulePage(g, t);
                 else if (MenuState.section == MenuState.Section.HOME && search.e.isEmpty()) drawHome(g, t);
                 else drawGrid(g, t);
@@ -157,6 +166,7 @@ public class OculusMenuScreen extends Screen {
             case FRIENDS -> drawFriends(g, t);
             case PROFILES -> drawProfiles(g, t);
             case MUSIC -> music.draw(g, t, CX0, CY0, CX1 - CX0, CY1 - CY0);
+            case HOLYWORLD -> holyworld.draw(g, t, CX0, CY0 + 2, CX1 - CX0, CY1 - CY0 - 2);
         }
         music.drawPlayerBar(g, t, 0, DESIGN_H - PLAYER_H, DESIGN_W, PLAYER_H);
         ui.drawPopover(g, t);
@@ -224,12 +234,16 @@ public class OculusMenuScreen extends Screen {
         Render2D.textCrisp(g, "v" + OculusVisuals.version(), lx + 46, ly + 24, SMALL * 0.95f, t.textMuted, false);
 
         int fx = CX0, fh = 36, fy = (HEADER_H - fh) / 2 + 2, fw = DESIGN_W - 24 - 3 * 34 - 24 - fx;
-        if (MenuState.page == MenuState.Page.MUSIC) music.drawLinkBar(g, t, fx, fy, fw, fh);
-        else if (MenuState.page == MenuState.Page.MODULES)
+        if (MenuState.page == MenuState.Page.MUSIC) {
+            // «‹ Назад» — справа в шапке, поле ссылки чуть короче
+            float bw = backChipWidth();
+            music.drawLinkBar(g, t, fx, fy, Math.round(fw - bw - 12), fh);
+            backChip(g, t, "musicback", fx + fw, fy + (fh - 26) / 2f, this::goHome);
+        } else if (MenuState.page == MenuState.Page.MODULES)
             ui.field(g, t, search.e, focused == search, fx, fy, Math.min(fw, 460), fh, "Поиск модулей…", Icon.SEARCH,
                     () -> focus(search), () -> listScroll.snap(0));
         else {
-            String title = MenuState.page == MenuState.Page.FRIENDS ? "Друзья" : "Профили";
+            String title = MenuState.page == MenuState.Page.FRIENDS ? "Друзья" : MenuState.page == MenuState.Page.PROFILES ? "Профили" : "HolyWorld";
             Render2D.textCrisp(g, title, fx, fy + fh / 2f - 4.5f * HEAD * 0.8f, HEAD * 0.8f, t.text, false);
         }
 
@@ -290,7 +304,7 @@ public class OculusMenuScreen extends Screen {
         // разделы с модулями — карточками на главной; здесь только «Главная» и «Настройки».
         // «Главная» подсвечена и внутри раздела, открытого с главной, и на странице «Музыка».
         boolean settings = MenuState.page == MenuState.Page.MODULES && MenuState.section == MenuState.Section.SETTINGS;
-        boolean home = MenuState.page == MenuState.Page.MUSIC || (MenuState.page == MenuState.Page.MODULES && !settings);
+        boolean home = MenuState.page == MenuState.Page.MUSIC || MenuState.page == MenuState.Page.HOLYWORLD || (MenuState.page == MenuState.Page.MODULES && !settings);
         y = sideItem(g, t, "sHOME", Icon.HOME, "Главная", x, y, w, ih, home, this::goHome);
         y = sideItem(g, t, "sSETTINGS", Icon.GEAR, "Настройки", x, y, w, ih, settings, () -> openSection(MenuState.Section.SETTINGS));
         y += 10;
@@ -308,7 +322,7 @@ public class OculusMenuScreen extends Screen {
     }
 
     /** На главную: карточки разделов, поиск сброшен. */
-    private void goHome() {
+    void goHome() {
         MenuState.page = MenuState.Page.MODULES;
         MenuState.section = MenuState.Section.HOME;
         MenuState.selected = null;
@@ -393,8 +407,8 @@ public class OculusMenuScreen extends Screen {
         Render2D.textCrisp(g, title, hx + hs + 14, hy + 5, HEAD * 0.95f, t.text, false);
         String sub = search.e.isEmpty() ? MenuState.section.subtitle : mods.size() + " найдено";
         Render2D.textCrisp(g, sub, hx + hs + 14, hy + 28, SMALL, t.textMuted, false);
-        // раздел открыт с главной (или идёт поиск) — справа в заголовке «‹ Главная»
-        if (MenuState.section.onHome || !search.e.isEmpty()) backChip(g, t, "secback", "Главная", px + pw - 18, hy + 10, this::goHome);
+        // справа в заголовке — «‹ Назад» на главную (из раздела, «Настроек» и поиска)
+        backChip(g, t, "secback", px + pw - 18, hy + 10, this::goHome);
 
         int x0 = px + 14, top = hy + hs + 12, bottom = py + ph - 6, w = pw - 28, rowH = 58, rowGap = 8;
         listMax = Math.max(0, mods.size() * (rowH + rowGap) - rowGap - (bottom - top) + 16);
@@ -470,7 +484,7 @@ public class OculusMenuScreen extends Screen {
             new HomeCard("effects", "Эффекты", "Частицы вокруг, при ударе, тотемы и свечение", Icon.PARTICLES, 0xFFF472B6, MenuState.Section.EFFECTS),
             new HomeCard("sky", "Небо", "Погода, время, звёзды, сезоны и шейдеры мира", Icon.CLOUD, 0xFF7DD3FC, MenuState.Section.SKY),
             new HomeCard("music", "Музыка", "Треки, радио и плейлисты прямо в игре", Icon.NOTE, 0xFF34D399, null),
-            new HomeCard("holyworld", "HolyWorld", "Курс монет, события и голосования сервера", Icon.CROWN, 0xFFFBBF24, MenuState.Section.HOLYWORLD),
+            new HomeCard("holyworld", "HolyWorld", "Сделки по API с графиком, события и голосования сервера", Icon.CROWN, 0xFFFBBF24, MenuState.Section.HOLYWORLD),
     };
 
     private void drawHome(GuiGraphicsExtractor g, Theme t) {
@@ -557,10 +571,9 @@ public class OculusMenuScreen extends Screen {
         ui.pop(g);
         hits.add(new Hit(x, y, w, h, b -> {
             if (c.section == null) { MenuState.page = MenuState.Page.MUSIC; return; }
+            // HolyWorld — своя страница: «Сделки по API» (график) и «Настройки модуля»
+            if (c.section == MenuState.Section.HOLYWORLD) { openHolyWorld(); return; }
             openSection(c.section);
-            // HolyWorld пока из одного модуля — сразу его страница (назад — на главную)
-            List<Module> mods = c.section.modules();
-            if (c.section == MenuState.Section.HOLYWORLD && mods.size() == 1) openModule(mods.getFirst());
         }, null, null, null));
     }
 
@@ -571,9 +584,20 @@ public class OculusMenuScreen extends Screen {
         return many;
     }
 
-    /** Стеклянная кнопка «‹ подпись», прижатая правым краем к right. */
-    private void backChip(GuiGraphicsExtractor g, Theme t, String id, String label, float right, float y, Runnable action) {
-        float bw = Render2D.widthF(label) * SMALL + 36, bh = 26, x = right - bw;
+    private void openHolyWorld() {
+        MenuState.page = MenuState.Page.HOLYWORLD;
+        MenuState.selected = null;
+        MenuState.hwTab = 0;
+        search.e.clear();
+        settingsScroll.snap(0);
+    }
+
+    float backChipWidth() { return Render2D.widthF("Назад") * SMALL + 36; }
+
+    /** Единая кнопка «‹ Назад» в правой части заголовка панели (прижата правым краем к right). */
+    void backChip(GuiGraphicsExtractor g, Theme t, String id, float right, float y, Runnable action) {
+        String label = "Назад";
+        float bw = backChipWidth(), bh = 26, x = right - bw;
         float hb = ui.hover(id, x, y, bw, bh), pb = ui.press(id, x, y, bw, bh);
         ui.pushPress(g, x, y, bw, bh, pb);
         ui.glass(g, t, x, y, bw, bh, bh / 2, hb, pb, 0);
@@ -720,23 +744,14 @@ public class OculusMenuScreen extends Screen {
             MenuState.section = MenuState.Section.HOME;
     }
 
-    /** Настройки модуля — на месте списка, с кнопкой «назад». */
+    /** Настройки модуля — на месте списка; «‹ Назад» — справа в заголовке, рядом с переключателем. */
     private void drawModulePage(GuiGraphicsExtractor g, Theme t) {
-        Module m = MenuState.selected;
-        int top = CY0 + 2, bottom = CY1;
-        float bw = Render2D.widthF("Назад") * TXT + 40;
-        float hb = ui.hover("back", CX0, top, bw, 26), pb = ui.press("back", CX0, top, bw, 26);
-        ui.pushPress(g, CX0, top, bw, 26, pb);
-        ui.glass(g, t, CX0, top, bw, 26, 13, hb, pb, 0);
-        Icons.draw(g, Icon.CHEVRON_LEFT, CX0 + 14 - 2 * hb, top + 13, 11, 2f, t.text);
-        Render2D.textCrisp(g, "Назад", CX0 + 26, top + 13 - 4.5f * TXT, TXT, t.text, false);
-        ui.pop(g);
-        hits.add(new Hit(CX0, top, Math.round(bw), 26, b -> back(), null, null, null));
-        drawSettings(g, t, m, CX0 - PAD, CX1 - CX0 + PAD, top + 34, bottom);
+        drawSettings(g, t, MenuState.selected, CX0 - PAD, CX1 - CX0 + PAD, CY0 + 6, CY1, this::back);
     }
 
     // --- настройки ---------------------------------------------------------------------------------
-    private void drawSettings(GuiGraphicsExtractor g, Theme t, Module m, int x0, int w, int top, int bottom) {
+    /** Настройки модуля в области [x0, x0 + w] × [top, bottom]; back != null — кнопка «‹ Назад» в заголовке. */
+    void drawSettings(GuiGraphicsExtractor g, Theme t, Module m, int x0, int w, int top, int bottom, Runnable back) {
         int cw = w - PAD * 2;
         float sc = settingsScroll.get();
         Render2D.scissor(g, x0, top, w, bottom - top);
@@ -747,10 +762,13 @@ public class OculusMenuScreen extends Screen {
         Icons.draw(g, moduleIcon(m), x0 + PAD + 22, y + 22, 21, t.text);
         Render2D.textCrisp(g, m.displayName(), x0 + PAD + 58, y + 4, HEAD, t.text, false);
         Render2D.textCrisp(g, m.title(), x0 + PAD + 58, y + 28, SMALL, t.textMuted, false);
+        float right = x0 + w - PAD;
         if (!m.alwaysOn()) {
             ui.toggle(g, t, m, x0 + w - PAD - 50, y + 9, 50, 26, m.isEnabled(), x0 + w - PAD - 56, y + 4, 56, 36);
             hits.add(new Hit(x0 + w - PAD - 56, y + 4, 56, 36, b -> m.toggle(), null, null, null));
+            right -= 50 + 14;
         }
+        if (back != null) backChip(g, t, "back", right, y + 9, back);
         y += 56;
         for (String line : wrap(m.description(), (int) (cw / SMALL))) { Render2D.textCrisp(g, line, x0 + PAD, y, SMALL, t.textMuted, false); y += 13; }
         y += 8;
@@ -1046,6 +1064,7 @@ public class OculusMenuScreen extends Screen {
     private void drawFriends(GuiGraphicsExtractor g, Theme t) {
         int x0 = CX0, w = CX1 - CX0;
         Render2D.textCrisp(g, "Друзья", x0, CY0 + 4, HEAD, t.text, false);
+        backChip(g, t, "frback", x0 + w, CY0 + 6, this::goHome);
         Render2D.textCrisp(g, "Друзья подсвечиваются отдельным цветом в HUD и визуалах. Ник без учёта регистра.", x0, CY0 + 30, SMALL, t.textMuted, false);
         ui.field(g, t, friendField.e, focused == friendField, x0, CY0 + 54, w - 130, 32, "Ник игрока", Icon.USER, () -> focus(friendField), () -> {});
         ui.button(g, t, "addfriend", "Добавить", Icon.PLUS, x0 + w - 120, CY0 + 54, 120, 32, Widgets.Kind.PRIMARY, this::addFriend);
@@ -1097,6 +1116,7 @@ public class OculusMenuScreen extends Screen {
     private void drawProfiles(GuiGraphicsExtractor g, Theme t) {
         int x0 = CX0, w = CX1 - CX0;
         Render2D.textCrisp(g, "Профили", x0, CY0 + 4, HEAD, t.text, false);
+        backChip(g, t, "prback", x0 + w, CY0 + 6, this::goHome);
         Render2D.textCrisp(g, "Файлы config/oculusvisuals/profiles/<имя>.json. Текущий: " + ConfigManager.profile(), x0, CY0 + 30, SMALL, t.textMuted, false);
         ui.field(g, t, profileField.e, focused == profileField, x0, CY0 + 54, w - 262, 32, "Имя нового профиля", Icon.FOLDER, () -> focus(profileField), () -> {});
         ui.button(g, t, "pcreate", "Создать", Icon.PLUS, x0 + w - 252, CY0 + 54, 122, 32, Widgets.Kind.PRIMARY, this::createProfile);
