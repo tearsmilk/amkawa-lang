@@ -109,7 +109,7 @@ final class HolyWorldPage {
         int chgCol = t.text;
         if (st != null && st.count() >= 2) {
             int dir = st.direction();
-            chg = (dir > 0 ? "+" : dir < 0 ? "−" : "") + CoinChart.rate(Math.abs(st.change()));
+            chg = (dir > 0 ? "+" : dir < 0 ? "−" : "") + CoinChart.rate(Math.round(Math.abs(st.change())));
             String pct = String.format(Locale.ROOT, "%.2f", Math.abs(st.changePct())).replace('.', ',');
             chgSub = (dir > 0 ? "+" : dir < 0 ? "−" : "") + pct + " %";
             chgCol = dir > 0 ? UP : dir < 0 ? DOWN : t.textMuted;
@@ -171,11 +171,14 @@ final class HolyWorldPage {
         if (s.empty()) {
             float ccx = x + w / 2f, ccy = y + h / 2f;
             Icons.draw(g, Icon.CHART, ccx, ccy - 26, 30, ColorUtil.withAlpha(t.textMuted, 150));
-            String e = "Пока нет данных — история записывается, пока игра запущена";
+            Trade lastClean = hist.lastClean();
+            boolean has = lastClean != null;
+            String e = has ? "За " + win.label + " сделок не было" : "Пока нет данных — история записывается, пока игра запущена";
             Render2D.textCrisp(g, e, ccx - Render2D.widthF(e) * screen.TXT / 2f, ccy + 2, screen.TXT, t.textMuted, false);
             String e2 = !mod.isEnabled() ? "Модуль HolyWorld выключен — включите его во вкладке «Настройки модуля»"
                     : !mod.recording() ? "Запись выключена — «Записывать историю сделок» во вкладке «Настройки модуля»"
-                    : hist.size() > 0 ? "За это окно сделок не было — попробуйте окно побольше" : "Первые сделки появятся через несколько секунд";
+                    : has ? "Последняя сделка — " + agoText(System.currentTimeMillis() - lastClean.time()) + (win != Window.HOUR6 ? ", попробуйте окно побольше" : "")
+                    : "Первые сделки появятся через несколько секунд";
             Render2D.textCrisp(g, e2, ccx - Render2D.widthF(e2) * screen.SMALL / 2f, ccy + 20, screen.SMALL, ColorUtil.withAlpha(t.textMuted, 170), false);
             return;
         }

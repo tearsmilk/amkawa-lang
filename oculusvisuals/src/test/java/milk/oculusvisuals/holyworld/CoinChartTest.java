@@ -75,6 +75,17 @@ class CoinChartTest {
     }
 
     @Test
+    void junkClusterAtTheEnd() {
+        // хвост реальных сделок Prime: мусор (1, 100) идёт подряд в самом конце
+        double[] r = {12004, 12004, 13000, 12002, 12002, 1, 4002, 4004, 1, 100, 1};
+        List<Trade> l = new ArrayList<>();
+        for (int i = 0; i < r.length; i++) l.add(new Trade(r[i], T0 + i * S));
+        List<Trade> clean = HwParse.withoutOutliers(l);
+        assertTrue(clean.stream().allMatch(t -> t.rate() >= 1000), "мусор в конце отброшен: " + clean);
+        assertEquals(4004, clean.getLast().rate());
+    }
+
+    @Test
     void regimeChangeIsNotOutlier() {
         // курс Prime за дни честно меняется в разы — целый период не выбрасывается
         List<Trade> l = new ArrayList<>();
