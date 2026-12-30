@@ -212,7 +212,6 @@ public final class OculusVisualsClient implements ClientModInitializer {
         ModuleRegistry.register(new KillEffectModule());
         ModuleRegistry.register(new NameProtectModule());
         ModuleRegistry.register(new TrinketModule());
-        ModuleRegistry.register(new MusicModule());
         // Клиент
         ModuleRegistry.register(new FakePlayerModule());
         ModuleRegistry.register(new KeyBindModule());
@@ -225,7 +224,6 @@ public final class OculusVisualsClient implements ClientModInitializer {
     private static void tick(Minecraft mc) {
         ConfigManager.tick();
         milk.oculusvisuals.core.net.FeatureControl.get().tick();
-        milk.oculusvisuals.music.MusicPlayer.tickIfStarted();
         milk.oculusvisuals.core.fx.TerrainPacks.tick();
         // история курса HolyWorld пишется, пока игра запущена, — и в мире, и в меню
         try { ModuleRegistry.get(HolyWorldModule.class).backgroundTick(); } catch (Exception e) { OculusVisuals.LOGGER.error("HolyWorld: история курса", e); }

@@ -90,9 +90,9 @@ public class IslandModule extends HudModule {
     }
 
     private void draw(GuiGraphicsExtractor g, boolean editor) {
-        MusicModule music = ModuleRegistry.get(MusicModule.class);
-        NowPlaying.Track track = music.track();
-        if (track == null && editor) track = new NowPlaying.Track("Название трека", "Исполнитель", "", true);
+        MusicModule music = null; // музыку убрали в 1.4.2: остров показывает только статистику
+        NowPlaying.Track track = music == null ? null : music.track();
+        if (track == null && editor && music != null) track = new NowPlaying.Track("Название трека", "Исполнитель", "", true);
 
         String stats = stats();
         int statsW = Render2D.width(stats);

@@ -165,10 +165,9 @@ public class OculusMenuScreen extends Screen {
             }
             case FRIENDS -> drawFriends(g, t);
             case PROFILES -> drawProfiles(g, t);
-            case MUSIC -> music.draw(g, t, CX0, CY0, CX1 - CX0, CY1 - CY0);
+            case MUSIC -> MenuState.page = MenuState.Page.MODULES; // музыки больше нет
             case HOLYWORLD -> holyworld.draw(g, t, CX0, CY0 + 2, CX1 - CX0, CY1 - CY0 - 2);
         }
-        music.drawPlayerBar(g, t, 0, DESIGN_H - PLAYER_H, DESIGN_W, PLAYER_H);
         ui.drawPopover(g, t);
         Gfx.popAlpha();
         g.pose().popMatrix();
@@ -177,7 +176,7 @@ public class OculusMenuScreen extends Screen {
     private static int withA(int c, int a) { return ColorUtil.withAlpha(c, Math.min(ColorUtil.alpha(c), a)); }
 
     /** Шапка, боковая панель, нижний плеер и область содержимого раздела. */
-    static final int HEADER_H = 66, SIDE_W = 206, PLAYER_H = 80;
+    static final int HEADER_H = 66, SIDE_W = 206, PLAYER_H = 0; // музыку убрали в 1.4.2 — нижнего плеера нет
     static final int CX0 = SIDE_W, CY0 = HEADER_H, CX1 = DESIGN_W - 18, CY1 = DESIGN_H - PLAYER_H - 8;
     private double bubbleTime;
 
@@ -483,7 +482,6 @@ public class OculusMenuScreen extends Screen {
             new HomeCard("interface", "Интерфейс", "HUD, остров, бронька, боссбары и уведомления", Icon.MONITOR, 0xFF60A5FA, MenuState.Section.INTERFACE),
             new HomeCard("effects", "Эффекты", "Частицы вокруг, при ударе, тотемы и свечение", Icon.PARTICLES, 0xFFF472B6, MenuState.Section.EFFECTS),
             new HomeCard("sky", "Небо", "Погода, время, звёзды, сезоны и шейдеры мира", Icon.CLOUD, 0xFF7DD3FC, MenuState.Section.SKY),
-            new HomeCard("music", "Музыка", "Треки, радио и плейлисты прямо в игре", Icon.NOTE, 0xFF34D399, null),
             new HomeCard("holyworld", "HolyWorld", "Сделки по API с графиком, события и голосования сервера", Icon.CROWN, 0xFFFBBF24, MenuState.Section.HOLYWORLD),
     };
 
