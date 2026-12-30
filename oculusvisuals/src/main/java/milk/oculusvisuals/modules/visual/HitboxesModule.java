@@ -22,7 +22,7 @@ import java.util.List;
 
 /**
  * Хитбоксы сущностей: рамка, заливка, линия взгляда. У невидимых (если их показывать) хитбокса нет: у игроков
- * в инвизе — только ник и цветной нимб над головой. Наблюдателей не рисуем.
+ * в инвизе — только ник и цветной квадратик под ним. Наблюдателей не рисуем.
  */
 public class HitboxesModule extends Module {
     private final MultiSelectSetting targets = add(new MultiSelectSetting("Кого", "", List.of("Игроки", "Мобы", "Предметы", "Остальное"), "Игроки", "Мобы"));
@@ -36,11 +36,11 @@ public class HitboxesModule extends Module {
     private final BooleanSetting showInvisible = add(Visibility.SHOW_INVISIBLE);
     private final BooleanSetting inviNames = add(new BooleanSetting("Ник невидимых", "Над игроком в инвизе — его ник (хитбокса у невидимых нет)", true)
             .visibleWhen(Visibility::showInvisible));
-    private final BooleanSetting halo = add(new BooleanSetting("Нимб невидимых", "Цветной нимб над головой игрока в инвизе", true)
+    private final BooleanSetting halo = add(new BooleanSetting("Метка невидимых", "Цветной квадратик под ником игрока в инвизе", true)
             .visibleWhen(Visibility::showInvisible));
-    private final BooleanSetting haloRainbow = add(new BooleanSetting("Радужный нимб", "", false)
+    private final BooleanSetting haloRainbow = add(new BooleanSetting("Радужная метка", "", false)
             .visibleWhen(() -> Visibility.showInvisible() && halo.on()));
-    private final ColorSetting haloColor = add(new ColorSetting("Цвет нимба", "", 0xFFD97757)
+    private final ColorSetting haloColor = add(new ColorSetting("Цвет метки", "", 0xFFD97757)
             .visibleWhen(() -> Visibility.showInvisible() && halo.on() && !haloRainbow.on()));
 
     public HitboxesModule() {
@@ -60,10 +60,7 @@ public class HitboxesModule extends Module {
             if (e == mc().player && mc().options.getCameraType().isFirstPerson()) continue;
             if (!matches(e) || Visibility.hidden(e) || mc().player.distanceToSqr(e) > r2) continue;
             int c = Friends.isFriend(e) ? friendColor.color() : color.color();
-            if (Visibility.invisible(e)) {                      // у невидимых хитбокс вырезан: только нимб у игроков
-                if (halo.on() && e instanceof Player) drawHalo(ps, quads, lines, e, partial);
-                continue;
-            }
+            if (Visibility.invisible(e)) continue;              // у невидимых хитбокса нет: ник и метка — в onRenderOverlay
             AABB box = Render3D.lerpBox(e, partial);
             Render3D.lineBox(ps, lines, box, c);
             if (fill.on()) Render3D.filledBox(ps, quads, box, ColorUtil.withAlpha(c, fillAlpha.getInt()));
@@ -80,18 +77,6 @@ public class HitboxesModule extends Module {
         return haloRainbow.on() ? ColorUtil.rainbow(e.getId() * 0.37) : haloColor.color();
     }
 
-    /** Нимб: горизонтальное светящееся кольцо чуть выше головы, слегка покачивается. */
-    private void drawHalo(com.mojang.blaze3d.vertex.PoseStack ps, com.mojang.blaze3d.vertex.VertexConsumer quads,
-                          com.mojang.blaze3d.vertex.VertexConsumer lines, Entity e, float partial) {
-        Vec3 p = Render3D.lerpPos(e, partial);
-        double bob = Math.sin((System.currentTimeMillis() % 100000L) / 400.0 + e.getId()) * 0.03;
-        double y = p.y + e.getBbHeight() + 0.28 + bob;
-        int c = haloColor(e);
-        Render3D.filledRing(ps, quads, p.x, y, p.z, 0.24, 0.34, 32, ColorUtil.withAlpha(c, 0), ColorUtil.withAlpha(c, 150));
-        Render3D.filledRing(ps, quads, p.x, y, p.z, 0.34, 0.42, 32, ColorUtil.withAlpha(c, 150), ColorUtil.withAlpha(c, 0));
-        Render3D.circle(ps, lines, p.x, y, p.z, 0.34, 32, ColorUtil.withAlpha(c, 230));
-    }
-
     /** Ник над игроком в инвизе (на экране, поверх мира). */
     @Override
     public void onRenderOverlay(net.minecraft.client.gui.GuiGraphicsExtractor g, net.minecraft.client.DeltaTracker delta) {
@@ -102,7 +87,7 @@ public class HitboxesModule extends Module {
         Vec3 cam = mc().gameRenderer.mainCamera().position();
         for (Player pl : mc().level.players()) {
             if (pl == mc().player || Visibility.hidden(pl) || !Visibility.invisible(pl) || mc().player.distanceToSqr(pl) > r2) continue;
-            Vec3 p = Render3D.lerpPos(pl, partial).add(0, pl.getBbHeight() + (halo.on() ? 0.62 : 0.4), 0);
+            Vec3 p = Render3D.lerpPos(pl, partial).add(0, pl.getBbHeight() + 0.45, 0);
             float[] s = milk.oculusvisuals.core.render.Projection.toScreen(p);
             if (s == null) continue;
             String name = pl.getName().getString();
@@ -112,6 +97,10 @@ public class HitboxesModule extends Module {
             milk.oculusvisuals.core.render.Render2D.roundedRect(g, x, y, Math.round(w + 8), Math.round(9 * sc + 4), 3, 0x99101014);
             int nameColor = Friends.isFriend(pl) ? friendColor.color() : (halo.on() ? haloColor(pl) : 0xFFFFFFFF);
             milk.oculusvisuals.core.render.Render2D.textScaled(g, name, s[0] - w / 2f, s[1] - 6 * sc + 0.5f, sc, nameColor, true);
+            if (halo.on()) {                                    // метка: квадратик под ником (дешевле 3D-нимба)
+                int q = Math.max(4, Math.round(5 * sc));
+                milk.oculusvisuals.core.render.Render2D.rect(g, Math.round(s[0] - q / 2f), y + Math.round(9 * sc + 4) + 2, q, q, haloColor(pl));
+            }
         }
     }
 
