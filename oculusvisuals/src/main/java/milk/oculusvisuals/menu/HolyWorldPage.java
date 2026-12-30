@@ -69,7 +69,7 @@ final class HolyWorldPage {
 
         int top = hy + hs + 16;
         if (!coins) {
-            screen.drawSettings(g, t, mod, px + 4, pw - 8, top, py + ph - 10, null);
+            screen.drawSettings(g, t, mod, px + 4, pw - 8, top, py + ph - 10, null, false);
             return;
         }
         coins(g, t, mod, px + 18, top, pw - 36, py + ph - 16 - top);
@@ -96,8 +96,8 @@ final class HolyWorldPage {
         Series s = series(hist, prime, win, now, chartBuckets);
         Stats st = s.stats();
 
-        // большая цифра — последняя сделка в окне (без мусора), иначе последняя вообще
-        Trade last = !s.trades().isEmpty() ? s.trades().getLast() : hist.last();
+        // большая цифра — последняя сделка в окне (без мусора), иначе последняя чистая вообще
+        Trade last = !s.trades().isEmpty() ? s.trades().getLast() : hist.lastClean();
         String big = last == null ? "—" : CoinChart.rate(last.rate());
         float bs = screen.HEAD * 1.25f;
         Render2D.textCrisp(g, big, x, y, bs, t.text, false);
@@ -151,7 +151,7 @@ final class HolyWorldPage {
             cacheTo = now;
             cacheFrom = now - win.ms;
             spans = hist.spans(cacheFrom, cacheTo);
-            series = CoinChart.series(hist.window(cacheFrom, cacheTo), spans, cacheFrom, cacheTo, buckets);
+            series = CoinChart.series(hist.windowWithContext(cacheFrom, cacheTo, 10), spans, cacheFrom, cacheTo, buckets);
             cacheVersion = ver; cacheSecond = sec; cachePrime = prime; cacheWindow = win.ordinal(); cacheBuckets = buckets;
         }
         return series;
@@ -180,7 +180,9 @@ final class HolyWorldPage {
             return;
         }
         Stats st = s.stats();
-        double lo = st.min(), hi = st.max();
+        // ось — по нарисованным (усреднённым) точкам: одиночная сделка в длинном окне не сжимает весь график
+        double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
+        for (List<Trade> seg : s.segments()) for (Trade p : seg) { lo = Math.min(lo, p.rate()); hi = Math.max(hi, p.rate()); }
         double span = hi - lo;
         if (span <= 0) span = Math.max(1, Math.abs(hi) * 0.01);
         lo -= span * 0.12;
@@ -267,7 +269,7 @@ final class HolyWorldPage {
             Trade near = CoinChart.nearest(s.trades(), at);
             if (near != null) {
                 float nx = (float) (lx + (near.time() - from) / (double) (to - from) * pw);
-                float ny = (float) (by - (near.rate() - fLo) / (fHi - fLo) * phh);
+                float ny = Math.max(ty, Math.min(by, (float) (by - (near.rate() - fLo) / (fHi - fLo) * phh)));
                 Gfx.rect(g, nx - 0.5f, ty, 1, phh, 0, 0x55FFFFFF);
                 Gfx.rect(g, lx, ny - 0.5f, pw, 1, 0, 0x22FFFFFF);
                 Gfx.circle(g, nx, ny, 4.5f, 0xFFFFFFFF);

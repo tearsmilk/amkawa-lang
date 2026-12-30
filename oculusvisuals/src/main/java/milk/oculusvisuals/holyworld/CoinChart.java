@@ -41,11 +41,14 @@ public final class CoinChart {
 
     /**
      * Всё для окна [from, to]: сделки → без выбросов → куски по покрытию → не больше buckets точек на всё окно.
+     * windowTrades может начинаться раньше from (соседи для фильтра) — такие сделки в ряд не попадают.
      * spans — отрезки покрытия истории (см. {@link CoinHistory}).
      */
     public static Series series(List<Trade> windowTrades, List<long[]> spans, long from, long to, int buckets) {
-        List<Trade> clean = HwParse.withoutOutliers(windowTrades);
-        if (clean == null) clean = List.of();
+        List<Trade> filtered = HwParse.withoutOutliers(windowTrades);
+        List<Trade> clean = new ArrayList<>();
+        // сделки до окна (контекст для фильтра, см. CoinHistory.windowWithContext) в ряд не входят
+        if (filtered != null) for (Trade t : filtered) if (t.time() >= from && t.time() <= to) clean.add(t);
         List<List<Trade>> out = new ArrayList<>();
         for (List<Trade> seg : segments(clean, spans)) out.add(bin(seg, from, to, buckets));
         return new Series(out, clean, stats(clean));

@@ -111,6 +111,31 @@ public final class CoinHistory {
         return new ArrayList<>(trades.subMap(new Key(from, Long.MIN_VALUE), true, new Key(to, Long.MAX_VALUE), true).values());
     }
 
+    /**
+     * Сделки окна [from, to] и до context сделок перед ним — чтобы фильтр мусора видел соседей и в начале окна
+     * (на Prime в окне бывает всего пара сделок, и обе — обмены по 1 монете).
+     */
+    public synchronized List<Trade> windowWithContext(long from, long to, int context) {
+        if (from > to) return List.of();
+        List<Trade> out = new ArrayList<>();
+        var before = trades.headMap(new Key(from, Long.MIN_VALUE), false).descendingMap().values().iterator();
+        for (int i = 0; i < context && before.hasNext(); i++) out.add(before.next());
+        java.util.Collections.reverse(out);
+        out.addAll(trades.subMap(new Key(from, Long.MIN_VALUE), true, new Key(to, Long.MAX_VALUE), true).values());
+        return out;
+    }
+
+    /** Последняя сделка без мусора (по последним 11) или null. */
+    public synchronized Trade lastClean() {
+        if (trades.isEmpty()) return null;
+        List<Trade> tail = new ArrayList<>();
+        var it = trades.descendingMap().values().iterator();
+        for (int i = 0; i < 11 && it.hasNext(); i++) tail.add(it.next());
+        java.util.Collections.reverse(tail);
+        List<Trade> clean = HwParse.withoutOutliers(tail);
+        return clean.getLast();
+    }
+
     /** Отрезки покрытия, пересекающие [from, to] (копия). */
     public synchronized List<long[]> spans(long from, long to) {
         List<long[]> out = new ArrayList<>();

@@ -84,6 +84,24 @@ class CoinChartTest {
     }
 
     @Test
+    void junkInSparseWindowIsFilteredWithContext() {
+        // Prime: в окне всего две сделки, обе — обмены по 1 монете; соседи до окна показывают настоящий курс
+        CoinHistory h = new CoinHistory();
+        List<Trade> l = new ArrayList<>();
+        for (int i = 0; i < 12; i++) l.add(new Trade(4_000 + i, T0 + i * 3_600 * S));
+        l.add(new Trade(1, T0 + 20 * 3_600 * S));
+        l.add(new Trade(1, T0 + 21 * 3_600 * S));
+        h.add(l, T0 + 22 * 3_600 * S);
+        long from = T0 + 16 * 3_600 * S, to = T0 + 22 * 3_600 * S;
+        List<Trade> ctx = h.windowWithContext(from, to, 10);
+        assertEquals(12, ctx.size(), "10 соседей + 2 сделки окна");
+        CoinChart.Series s = CoinChart.series(ctx, h.spans(from, to), from, to, 100);
+        assertTrue(s.empty(), "мусор отброшен, соседи до окна в ряд не попали");
+        assertEquals(4_011, h.lastClean().rate());
+        assertEquals(1, h.last().rate());
+    }
+
+    @Test
     void nearestAndTicks() {
         List<Trade> l = List.of(new Trade(1, 100), new Trade(2, 200), new Trade(3, 300));
         assertEquals(200, CoinChart.nearest(l, 240).time());

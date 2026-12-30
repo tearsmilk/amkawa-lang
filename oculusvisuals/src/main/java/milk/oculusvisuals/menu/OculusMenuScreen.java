@@ -752,28 +752,46 @@ public class OculusMenuScreen extends Screen {
     // --- настройки ---------------------------------------------------------------------------------
     /** Настройки модуля в области [x0, x0 + w] × [top, bottom]; back != null — кнопка «‹ Назад» в заголовке. */
     void drawSettings(GuiGraphicsExtractor g, Theme t, Module m, int x0, int w, int top, int bottom, Runnable back) {
+        drawSettings(g, t, m, x0, w, top, bottom, back, true);
+    }
+
+    /**
+     * header == false — без заголовка модуля (значок и название уже в заголовке страницы, как на «HolyWorld»):
+     * первой строкой «Модуль включён» с переключателем.
+     */
+    void drawSettings(GuiGraphicsExtractor g, Theme t, Module m, int x0, int w, int top, int bottom, Runnable back, boolean header) {
         int cw = w - PAD * 2;
         float sc = settingsScroll.get();
         Render2D.scissor(g, x0, top, w, bottom - top);
         Gfx.pushClip(g, x0, top, w, bottom - top, 0, Math.min(20, sc), Math.min(26, settingsMax - sc));
         int y = top - Math.round(sc);
-        // заголовок: значок, название, переключатель
-        glassPanel(g, t, x0 + PAD, y, 44, 44, 13, 0.5f);
-        Icons.draw(g, moduleIcon(m), x0 + PAD + 22, y + 22, 21, t.text);
-        Render2D.textCrisp(g, m.displayName(), x0 + PAD + 58, y + 4, HEAD, t.text, false);
-        Render2D.textCrisp(g, m.title(), x0 + PAD + 58, y + 28, SMALL, t.textMuted, false);
-        float right = x0 + w - PAD;
-        if (!m.alwaysOn()) {
-            ui.toggle(g, t, m, x0 + w - PAD - 50, y + 9, 50, 26, m.isEnabled(), x0 + w - PAD - 56, y + 4, 56, 36);
-            hits.add(new Hit(x0 + w - PAD - 56, y + 4, 56, 36, b -> m.toggle(), null, null, null));
-            right -= 50 + 14;
+        if (header) {
+            // заголовок: значок, название, переключатель
+            glassPanel(g, t, x0 + PAD, y, 44, 44, 13, 0.5f);
+            Icons.draw(g, moduleIcon(m), x0 + PAD + 22, y + 22, 21, t.text);
+            Render2D.textCrisp(g, m.displayName(), x0 + PAD + 58, y + 4, HEAD, t.text, false);
+            Render2D.textCrisp(g, m.title(), x0 + PAD + 58, y + 28, SMALL, t.textMuted, false);
+            float right = x0 + w - PAD;
+            if (!m.alwaysOn()) {
+                ui.toggle(g, t, m, x0 + w - PAD - 50, y + 9, 50, 26, m.isEnabled(), x0 + w - PAD - 56, y + 4, 56, 36);
+                hits.add(new Hit(x0 + w - PAD - 56, y + 4, 56, 36, b -> m.toggle(), null, null, null));
+                right -= 50 + 14;
+            }
+            if (back != null) backChip(g, t, "back", right, y + 9, back);
+            y += 56;
+            for (String line : wrap(m.description(), (int) (cw / SMALL))) { Render2D.textCrisp(g, line, x0 + PAD, y, SMALL, t.textMuted, false); y += 13; }
+            y += 8;
+            ui.divider(g, t, x0 + PAD, y, cw);
+            y += 12;
+        } else if (!m.alwaysOn()) {
+            int x = x0 + PAD, rh = 42;
+            rowHover(g, t, m, x, y, cw, rh);
+            Render2D.textCrisp(g, "Модуль включён", x, y + 6, TXT, t.text, false);
+            Render2D.textCrisp(g, Render2D.trim(m.description(), (int) ((cw - 80) / SMALL)), x, y + 21, SMALL, t.textMuted, false);
+            ui.toggle(g, t, m, x + cw - 50, y + 8, 50, 26, m.isEnabled(), x + cw - 56, y + 3, 56, 36);
+            hits.add(new Hit(x + cw - 56, y + 3, 56, 36, b -> m.toggle(), null, null, null));
+            y += rh + 4;
         }
-        if (back != null) backChip(g, t, "back", right, y + 9, back);
-        y += 56;
-        for (String line : wrap(m.description(), (int) (cw / SMALL))) { Render2D.textCrisp(g, line, x0 + PAD, y, SMALL, t.textMuted, false); y += 13; }
-        y += 8;
-        ui.divider(g, t, x0 + PAD, y, cw);
-        y += 12;
         // клавиша и скрытие
         y = drawKeybind(g, t, m.bind, m, x0 + PAD, y, cw);
         if (m instanceof HudModule) y = drawButtonRow(g, t, "Позиция на экране", "Редактор HUD", Icon.PENCIL, x0 + PAD, y, cw, Widgets.Kind.GLASS, this::openHudEditor);
