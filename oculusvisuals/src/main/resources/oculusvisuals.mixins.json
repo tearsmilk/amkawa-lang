@@ -16,6 +16,7 @@
     "ClientPacketListenerMixin",
     "DeathScreenMixin",
     "EndCrystalRendererMixin",
+    "LivingEntityRendererMixin",
     "EntityRenderDispatcherMixin",
     "EnvironmentAttributeProbeMixin",
     "FogRendererMixin",
