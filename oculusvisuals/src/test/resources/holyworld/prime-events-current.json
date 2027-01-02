@@ -1,0 +1,8 @@
+[
+  {"id": {"uuid": "6f1c2b9e-3d4a-4b7e-9a51-0c8e2f7d1a42"}, "server": "prime_1", "plugin": "events", "template": "bosses",
+   "state": "RUNNING", "scheduledAt": "2026-12-29T07:00:00Z", "startedAt": "2026-12-29T07:00:03.512Z"},
+  {"id": {"uuid": "a0b7d3c2-11e4-4f0a-8d6c-5e9f3b2a7c10"}, "server": "&6prime_2", "plugin": "events", "template": "lava_rise",
+   "state": "PENDING", "scheduledAt": "2026-12-29T07:30:00+03:00", "startedAt": null},
+  {"server": "prime_1", "state": "RUNNING"},
+  42
+]

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "oculusvisuals",
+  "version": "${version}",
+  "name": "OculusVisuals",
+  "description": "Клиентские визуалы для Minecraft: HUD-модули, подсветка целей, частицы, частички удара, туман, яркость, Discord RPC. Меню — правый Shift.",
+  "authors": ["tearsmilk"],
+  "contact": {
+    "sources": "https://github.com/tearsmilk/amkawa-lang",
+    "homepage": "https://mc-ru.org"
+  },
+  "license": "MIT",
+  "icon": "assets/oculusvisuals/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["milk.oculusvisuals.OculusVisualsClient"]
+  },
+  "mixins": ["oculusvisuals.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

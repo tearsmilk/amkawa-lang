@@ -1,0 +1,78 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base { archivesName = project.archives_base_name }
+
+repositories {
+    mavenCentral()
+}
+
+// AAC-декодер для радио: классы JAAD (net.sourceforge.jaad.aac — public domain, правки JCodec — BSD-2) из jse-spi-aac.
+// В jar мода кладём только сам декодер, без SPI-обёртки javax.sound (она тянет LGPL-библиотеку tritonus
+// и регистрировала бы себя в AudioSystem). Лицензия — META-INF/licenses/JAAD.txt.
+configurations { aacDecoder }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // MP3-декодер для музыки (LGPL, чистая Java) — вкладывается в jar мода
+    implementation 'javazoom:jlayer:1.0.1'
+    include 'javazoom:jlayer:1.0.1'
+
+    aacDecoder('io.github.jseproject:jse-spi-aac:1.1.0') { transitive = false }
+    implementation('io.github.jseproject:jse-spi-aac:1.1.0') { transitive = false }
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+    }
+}
+
+jar {
+    from({ configurations.aacDecoder.collect { zipTree(it) } }) {
+        include 'net/sourceforge/jaad/**'
+    }
+}
+
+// метаданные для лаунчера Эта (версии MC, загрузчики, зависимости) — рядом с jar
+tasks.register('modMeta', Copy) {
+    from('mod.json')
+    into(layout.buildDirectory.dir('libs'))
+    rename { 'oculusvisuals-mod.json' }
+    inputs.property 'version', project.version
+    expand 'version': project.version
+}
+tasks.named('build') { dependsOn 'modMeta' }
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    it.options.encoding = 'UTF-8'
+}
+
+test {
+    useJUnitPlatform()
+    // сетевые проверки радио: ./gradlew test -Dov.net=true
+    systemProperty 'ov.net', System.getProperty('ov.net', 'false')
+    testLogging { events 'failed'; exceptionFormat 'full' }
+}
+
+java {
+    withSourcesJar()
+    // Minecraft 26.x требует Java 25; если Gradle запущен на более старой JDK — тулчейн скачает нужную
+    if (JavaVersion.current() < JavaVersion.VERSION_25) {
+        toolchain.languageVersion = JavaLanguageVersion.of(25)
+    }
+}

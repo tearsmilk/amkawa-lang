@@ -1,0 +1,10 @@
+pluginManagement {
+    repositories {
+        maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+// Плагин foojay (автоскачивание JDK) убран: портал плагинов периодически не отдавал его и ронял CI.
+// Нужна установленная JDK 25 (в CI её ставит actions/setup-java).
+rootProject.name = 'OculusVisuals'
