@@ -36,11 +36,11 @@ public class HitboxesModule extends Module {
     private final BooleanSetting showInvisible = add(Visibility.SHOW_INVISIBLE);
     private final BooleanSetting inviNames = add(new BooleanSetting("Ник невидимых", "Обычная табличка с ником (донат, ник, суффикс) у игроков в инвизе", true)
             .visibleWhen(Visibility::showInvisible));
-    private final BooleanSetting halo = add(new BooleanSetting("Кубик невидимых", "Маленький цветной кубик под ником вместо хитбокса", true)
+    private final BooleanSetting halo = add(new BooleanSetting("Куб невидимых", "Вместо хитбокса — куб на месте головы (верхняя часть хитбокса)", true)
             .visibleWhen(Visibility::showInvisible));
-    private final BooleanSetting haloRainbow = add(new BooleanSetting("Радужный кубик", "", false)
+    private final BooleanSetting haloRainbow = add(new BooleanSetting("Радужный куб", "", false)
             .visibleWhen(() -> Visibility.showInvisible() && halo.on()));
-    private final ColorSetting haloColor = add(new ColorSetting("Цвет кубика", "", 0xFFD97757)
+    private final ColorSetting haloColor = add(new ColorSetting("Цвет куба", "", 0xFFD97757)
             .visibleWhen(() -> Visibility.showInvisible() && halo.on() && !haloRainbow.on()));
 
     public HitboxesModule() {
@@ -89,21 +89,15 @@ public class HitboxesModule extends Module {
         return m != null && m.isEnabled() && m.inviNames.on() && Visibility.showInvisible();
     }
 
-    /** Кубик под ником: маленький куб над головой, покачивается и медленно крутится. */
+    /** Куб на месте головы: верхняя часть хитбокса, ширина и глубина — как у хитбокса, высота равна ширине. */
     private void drawCube(com.mojang.blaze3d.vertex.PoseStack ps, com.mojang.blaze3d.vertex.VertexConsumer quads,
                           com.mojang.blaze3d.vertex.VertexConsumer lines, Entity e, float partial) {
-        Vec3 p = Render3D.lerpPos(e, partial);
-        long ms = System.currentTimeMillis() % 1_000_000L;
-        double bob = Math.sin(ms / 450.0 + e.getId()) * 0.025;
-        double cy = p.y + e.getBbHeight() + 0.2 + bob, h = 0.09;
+        AABB hb = Render3D.lerpBox(e, partial);
+        double side = Math.min(hb.getXsize(), hb.getYsize());
+        AABB box = new AABB(hb.minX, hb.maxY - side, hb.minZ, hb.maxX, hb.maxY, hb.maxZ);
         int c = haloColor(e);
-        ps.pushPose();
-        ps.translate(p.x, cy, p.z);
-        ps.mulPose(new org.joml.Matrix4f().rotationY((float) Math.toRadians(ms / 12.0 % 360)));
-        AABB box = new AABB(-h, -h, -h, h, h, h);
-        Render3D.filledBox(ps, quads, box, ColorUtil.withAlpha(c, 90));
+        if (fill.on()) Render3D.filledBox(ps, quads, box, ColorUtil.withAlpha(c, fillAlpha.getInt()));
         Render3D.lineBox(ps, lines, box, ColorUtil.withAlpha(c, 235));
-        ps.popPose();
     }
 
     private boolean matches(Entity e) {
